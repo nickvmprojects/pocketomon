@@ -28,3 +28,12 @@ Live: https://nickvmbox.duckdns.org/pocketomon/ · classic v0.7: /pocketomon/cla
 ## Open
 - Battle presentation: pixel sprites (B) + chain pot prototype under discussion; 10 hand-drawn beings need sprites.
 - Sudden death ~6% of fights; >25s fights 10-30% on later days (watch the "slog" feeling).
+
+## Planned: Regions (with the pixel art rework)
+- Idea from the user (2026-11-29, ideas repo `pocketomon.md`), not designed yet. Do it alongside the planned
+  pixel art rework, not as a separate version.
+- Regions are alternate roster sets. Each region has its own beings AND its own trinkets.
+- The player picks a region when starting a new run, all inside the same Pocketomon app.
+- Goal: test very different rosters without building separate apps for them.
+- To design with the user before building: how regions relate to the 10 dimensions, whether ranked and snapshots
+  are split per region, and whether the current roster becomes the first region.
