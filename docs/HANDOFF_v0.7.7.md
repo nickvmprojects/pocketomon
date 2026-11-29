@@ -2,6 +2,9 @@
 
 Live: https://nickvmbox.duckdns.org/pocketomon/ · classic v0.7: /pocketomon/classic/
 
+When reading this handoff, also read `pocketomon.md` and `unsorted.md` in the private `nickvmprojects/ideas` repo:
+add any Pending ideas here, then mark them Done there as "transferred to handoff" (see that repo's README, rule 5).
+
 ## Decisions (user, 2026-11-28)
 - Levels past 3: two copies at the SAME level merge into the next (L3+L3 → L4, L4+L4 → L5...), like L2+L2 → L3.
   Copies: L3 = 6, L4 = 12, L5 = 24. Each merge past 3 = tier 6 trinket pick. Level 4+ is meant to be a special
@@ -35,5 +38,9 @@ Live: https://nickvmbox.duckdns.org/pocketomon/ · classic v0.7: /pocketomon/cla
 - Regions are alternate roster sets. Each region has its own beings AND its own trinkets.
 - The player picks a region when starting a new run, all inside the same Pocketomon app.
 - Goal: test very different rosters without building separate apps for them.
-- To design with the user before building: how regions relate to the 10 dimensions, whether ranked and snapshots
-  are split per region, and whether the current roster becomes the first region.
+- Decided (user, 2026-11-29):
+  - The multiverse/dimensions concept belongs ONLY to the first region. Other regions can be completely different,
+    with their own themes and mechanics.
+  - Because of that, ranked and snapshots are separate per region.
+  - The first region is the roster the pixel art rework produces (not the current v0.7.7 roster as-is).
+- Still to design: how region-specific mechanics plug into the engine, and the region picker UI.
