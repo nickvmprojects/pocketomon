@@ -60,6 +60,8 @@ add any Pending ideas here, then mark them Done there as "transferred to handoff
     abilities, but it mostly keeps its level and stats.
   - Burn ticks every 0.5s and loses 1 stack per tick. Poison ticks every 1s and does NOT decay (corrected
     23:15). Nothing bypasses shield: burn and poison damage hit shield first like any other damage.
+  - Each tick deals damage equal to the current stacks (Burn 4 = 4+3+2+1 = 10 over 2s; Poison 2 = 2/s, growing
+    with each recast).
   - Trinket references for this region are coming in a later batch from the user.
 - New systems these imply: dual types; Burn/Poison/Heal/Shield statuses; evolution with conditions (level 3,
   trinkets collected, times knocked out); Knockout as a keyword allies can be sacrificed to; Junk trinkets;
