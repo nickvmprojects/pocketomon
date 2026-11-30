@@ -32,6 +32,31 @@ add any Pending ideas here, then mark them Done there as "transferred to handoff
 - Battle presentation: pixel sprites (B) + chain pot prototype under discussion; 10 hand-drawn beings need sprites.
 - Sudden death ~6% of fights; >25s fights 10-30% on later days (watch the "slog" feeling).
 
+## Planned: Region 2 references (from the ideas repo, 2026-11-29)
+- Refs live in the private `nickvmprojects/refs` repo. Not designed yet; discuss with the user before building.
+- `pocketomon/2026-11-29-general-art-reference/` (1 shot): run-end screen reference. Trainer art on the left,
+  win trophies (10 slots), final team of 6 with level badges and each being's damage total, trinkets list on the
+  right, Day number + lives left, share/camera button, New Run / Main Menu.
+- `pocketomon/2026-11-29-tier-1-mons-new-region/` (13 shots): tier 1 roster for the new region, Pokedex-style;
+  each mon's details are on the left side of the shot. More batches for higher tiers will follow.
+  - Beetbud ($10, Fighting/Grass, 4.5s): deal 35. Evolves at level 3.
+  - Bunchop ($15, Fighting, 4.0s): deal 50. Ongoing: team +50 HP. On victory: this HP bonus +50.
+  - Frillet ($10, Water, 4.0s): deal 10, heal 10. Evolves at level 3.
+  - Kindlepot ($10, Fire/Curio, 5.0s): burn 4. Evolves after collecting 5 more trinkets.
+  - Lamplet ($5, Bug/Fire, 4.0s): burn 1.
+  - Leafleap ($15, Bug/Grass, 4.0s): deal 40. On bought: all mons in the shop +5 damage for the run.
+  - Pipskull ($10, Ghost, 4.0s): deal 20. Evolves after being knocked out 3 times.
+  - Rattleghast ($15, Ghost/Toxic, 3.5s): poison 1. On battle start: knock out adjacent allies, +4 poison this
+    battle per ally knocked out.
+  - Rubbin ($15, Curio, 6.5s): deal 40. On battle start: gain a Junk trinket.
+  - Scorubble ($10, Rock/Toxic, 5.0s): shield 30, poison 2.
+  - Shellter ($10, Rock, 6.5s): shield 120. On cast: -20 shield for this battle (decays).
+  - Swoonet ($10, Water/Flying, 6.5s): deal 30, heal 30. Needs only 2 copies to level, levels up forever.
+  - Toximoth ($15, Bug/Toxic, 3.5s): deal 2, poison 2. On bought: Toxic mons in the shop +1 poison for the run.
+- New systems these imply: dual types; Burn/Poison/Heal/Shield statuses; evolution with conditions (level 3,
+  trinkets collected, times knocked out); Knockout as a keyword allies can be sacrificed to; Junk trinkets;
+  per-mon merge rules (2 copies, endless levels); shop-wide run buffs on buy.
+
 ## Planned: Regions (with the pixel art rework)
 - Idea from the user (2026-11-29, ideas repo `pocketomon.md`), not designed yet. Do it alongside the planned
   pixel art rework, not as a separate version.
