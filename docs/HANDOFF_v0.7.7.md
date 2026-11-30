@@ -53,6 +53,13 @@ add any Pending ideas here, then mark them Done there as "transferred to handoff
   - Shellter ($10, Rock, 6.5s): shield 120. On cast: -20 shield for this battle (decays).
   - Swoonet ($10, Water/Flying, 6.5s): deal 30, heal 30. Needs only 2 copies to level, levels up forever.
   - Toximoth ($15, Bug/Toxic, 3.5s): deal 2, poison 2. On bought: Toxic mons in the shop +1 poison for the run.
+- Decided (user, 2026-11-29 23:12):
+  - The refs are a source for mechanics and balance ONLY: use each mon's cooldown, damage and effect values as a
+    direct reference. Do NOT reuse their names or art; this region gets original names and designs.
+  - Evolution is a special mechanic for a few mons only. On evolving, the mon's ability text updates with new
+    abilities, but it mostly keeps its level and stats.
+  - Burn ticks every 0.5s and loses 1 stack per tick. Poison ticks every 0.5s and does NOT decay.
+  - Trinket references for this region are coming in a later batch from the user.
 - New systems these imply: dual types; Burn/Poison/Heal/Shield statuses; evolution with conditions (level 3,
   trinkets collected, times knocked out); Knockout as a keyword allies can be sacrificed to; Junk trinkets;
   per-mon merge rules (2 copies, endless levels); shop-wide run buffs on buy.
