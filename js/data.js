@@ -1,5 +1,5 @@
 // Pocketomon — game data. All numbers are first-pass and tuned by tools/gen.mjs.
-export const VERSION = '0.7.7';
+export const VERSION = '0.8.0';
 
 export const RULES = {
   battleSeconds: 30,       // regular time
@@ -572,6 +572,7 @@ export function trinketBonus(ids) {
 export const BOT_NAMES = ['Ash Tray', 'Misty Window', 'Brock Lee', 'Gary Oakley', 'Professor Elm Street', 'Nurse Jolene', 'Team Rocket Science', 'Lass Vegas', 'Youngster Joey', 'Bug Catcher Bob', 'Hiker Mike', 'Swimmer Sue', 'Picnicker Pam', 'Cool Trainer Kai', 'Ace Ventura', 'Super Nerd Ned', 'Fisher Price', 'Biker Bart', 'Gentleman Jim', 'Beauty Bella', 'Psychic Sam', 'Blackbelt Bo', 'Juggler Jules', 'Rancher Rita', 'Tamer Tina', 'Ranger Rick', 'Burglar Barry', 'Scientist Sid', 'Sailor Sal', 'Camper Cam', 'Dragon Tamer Dot', 'Old Man Pete', 'Twin Tia & Tea', 'Cue Ball Carl', 'Rocker Roxy', 'Medium Maud', 'Channeler Chan', 'Bird Keeper Birdie', 'Artist Arturo', 'Collector Colin'];
 
 export const CHANGELOG = [
+  { v: '0.8.0', date: 'Dec 2026', notes: ['New region: Wildlands (plain animals). Switch regions at the top of the title screen. Each region keeps its own run, rank and opponents.'] },
   { v: '0.7.7', date: '2026-11-28', notes: [
     'Balance: fights shouldn\'t end in under a second anymore. You can buy one trinket a day from the shop (rerolls no longer restock it). New tier 5 Merchant\'s Satchel lets you buy one more.',
     'Pocket Watch is one per run, and the readied first cast deals 90% less damage (its effects are full strength).',

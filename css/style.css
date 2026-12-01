@@ -587,3 +587,12 @@ main.fit { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-
 
 .card.sold.tcard { flex-direction: column; gap: 2px; }
 .card.sold small { font-family: var(--num); font-size: 9.5px; letter-spacing: 0.08em; color: #6a6678; }
+
+/* v0.8.0: region switch on both title screens (Rift / Wildlands) */
+.regions { display: flex; gap: 6px; width: 100%; max-width: 360px; }
+.regions .reg { flex: 1; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 7px; padding: 6px 10px; border-radius: 12px; border: 1.5px solid var(--line2); text-decoration: none; color: var(--mute); background: var(--void2); cursor: pointer; }
+.regions .reg span { grid-row: 1 / 3; font-size: 20px; }
+.regions .reg b { font-family: var(--disp); font-weight: 400; font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--bone); line-height: 1.05; }
+.regions .reg small { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; }
+.regions .reg.sel { border-color: #7bd389; background: color-mix(in srgb, #7bd389 12%, var(--void2)); box-shadow: 0 0 14px #7bd38933; cursor: default; }
+.regions .reg.sel.rift { border-color: var(--you); background: color-mix(in srgb, var(--you) 10%, var(--void2)); box-shadow: 0 0 14px #3cf2c033; }

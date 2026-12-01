@@ -360,6 +360,7 @@ function renderTitle() {
   const h = portalHtml(PORTAL[portalI]);
   const orbit = D.TYPE_KEYS.map((k, i) => `<i style="--a:${i * 36}deg;color:${TYPES[k].color}">${SIGIL[k]}</i>`).join('');
   $app.innerHTML = `<div class="title">
+    <div class="regions"><span class="reg sel rift"><span>🌀</span><b>Rift</b><small>multiverse</small></span><a class="reg" href="wild.html" data-act="toWild"><span>🌿</span><b>Wildlands</b><small>plain animals</small></a></div>
     <div class="t-kick">A MULTIVERSE AUTO-BATTLER</div>
     <h1 class="logo">POCKET<span class="o"></span>MON</h1>
     <div class="splash" data-act="splash">${esc(SPLASHES[splashI % SPLASHES.length])}</div>
@@ -552,6 +553,7 @@ function tapSlot(zone, i) {
 
 const actions = {
   continue() { ui.screen = 'run'; render(); },
+  toWild() { try { localStorage.setItem('pocketomon.region', 'wild'); } catch { /* private mode */ } location.href = 'wild.html'; },
   splash() { splashI++; const el = document.querySelector('.splash'); if (el) el.textContent = SPLASHES[splashI % SPLASHES.length]; sfx.tap(); },
   portal() { cyclePortal(1); clearInterval(portalT); portalT = setInterval(() => cyclePortal(1), 2400); sfx.cast(MON[PORTAL[(portalI) % PORTAL.length]].type); },
   mute() { prof.mute = !prof.mute; saveProf(); setMuted(prof.mute); if (!prof.mute) { unlockAudio(); sfx.coin(); } if (!$modal.classList.contains('hidden') && run && ui.screen === 'run') modal(menuHtml()); else render(); },
