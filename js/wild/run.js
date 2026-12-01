@@ -3,10 +3,10 @@
 import {
   RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, oddsForDay, maxTierForDay,
   price, sellPerCopy, trinketBonus, adjacent, lvMult,
-} from './data.js?v=0.8.1';
-import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.1';
+} from './data.js?v=0.8.2';
+import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.2';
 import { makeRng, hash } from '../rng.js?v=0.7.7';
-import { rateTeam, previewTeam } from './battle.js?v=0.8.1';
+import { previewTeam } from './battle.js?v=0.8.2';
 
 export const rngOf = (run) => makeRng(run.rs);
 const save = (run, r) => { run.rs = r.state(); };
@@ -487,7 +487,6 @@ export function snapshot(run, name) {
     team: run.team.map(m => m ? JSON.parse(JSON.stringify({ uid: m.uid, id: m.id, lvl: m.lvl, shiny: m.shiny, evo: m.evo, perm: m.perm, xtypes: m.xtypes })) : null),
   };
   s.power = runPower(run);
-  s.rating = rateTeam(battleTeamFromSnap(s)).rating;
   return s;
 }
 
@@ -530,19 +529,26 @@ export function finishBattle(run, res, opp) {
   return sum;
 }
 
+// Opponents come from the evolved library; every snapshot has pct = its strength percentile among that day's teams.
+// Ranked aims at a percentile set by your rank; normal mode never shows the weakest 30% (nor the top 35%, the evolved elite).
+export const RANK_TARGET = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.97];
+export const NORMAL_FLOOR = 0.3, NORMAL_CEIL = 0.65;
 export function pickOpponent(run, library, rankIndex = 0) {
   const r = rngOf(run);
   const days = Object.keys(library).map(Number).sort((a, b) => a - b);
   let d = run.day;
   while (d > 1 && !(library[d] && library[d].length)) d--;
   const pool = library[d] || library[days[0]] || [];
+  const pct = (x) => (x.pct ?? 0.5);
   let pick;
   if (run.mode === 'ranked') {
-    const me = snapshot(run, 'You');
-    const target = me.rating * (1 + 0.03 * rankIndex);
-    const sorted = pool.slice().sort((a, b) => Math.abs(a.rating - target) - Math.abs(b.rating - target));
+    const target = RANK_TARGET[Math.max(0, Math.min(RANK_TARGET.length - 1, rankIndex))];
+    const sorted = pool.slice().sort((a, b) => Math.abs(pct(a) - target) - Math.abs(pct(b) - target));
     pick = r.pick(sorted.slice(0, 5));
-  } else pick = r.pick(pool);
+  } else {
+    const ok = pool.filter(x => pct(x) >= NORMAL_FLOOR && pct(x) <= NORMAL_CEIL);
+    pick = r.pick(ok.length ? ok : pool);
+  }
   save(run, r);
   return { ...pick, day: run.day };
 }

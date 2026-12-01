@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.1';
+export const VERSION = '0.8.2';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -166,8 +166,8 @@ export const MONS = [
     { shiny: { k: 'stats' }, flavor: 'Wears its savings as armor.', tags: ['start'] }),
   M('gorilla', 'Gorilla', 4, ['grass', 'brawler'], 50, 4.0, { dmg: 50 }, '**On Victory**: this and your **Grass** allies get +{%10} Cooldown Speed permanently.',
     { shiny: { k: 'cd' }, flavor: 'Gentle with the troop. Not with anyone else.', tags: ['victory'] }),
-  M('goat', 'Mountain Goat', 4, ['rock'], 50, 6.5, { shield: 90 }, '**On Cast**: make {1} random **Rock** ally cast too. (Not other Mountain Goats.)',
-    { shiny: { k: 'unique', text: 'Picks your strongest Rock ally instead of a random one.' }, flavor: 'Sure-footed. Yells encouragement from cliffs.', tags: ['cast'] }),
+  M('goat', 'Mountain Goat', 4, ['rock'], 50, 6.5, { shield: 90 }, '**On Cast**: make {=1} random **Rock** ally cast too. (Not other Mountain Goats.) Merging gives it +1 **Multicast** per level and +50% Shield per level.',
+    { lvlMulti: 1, scale: { shield: 0.5 }, shiny: { k: 'unique', text: 'Picks your strongest Rock ally instead of a random one.' }, flavor: 'Sure-footed. Yells encouragement from cliffs.', tags: ['cast'] }),
   M('whale', 'Blue Whale', 4, ['water'], 45, 8.0, { heal: 200 }, '**Ongoing**: +{160} Damage and +{160} Heal for each ally of level 3 or higher.',
     { shiny: { k: 'unique', text: 'Counts allies of level 2 or higher.' }, flavor: 'Sings to the strongest of the pod.', tags: ['ongoing'] }),
   M('hermitcrab', 'Hermit Crab', 4, ['hoarder'], 55, 8.0, { dmg: 160 }, '**Ongoing**: the ally behind gets +{%0.5} Cooldown Speed for each trinket you own.',
@@ -208,13 +208,15 @@ export const sellPerCopy = (def) => Math.floor(def.cost / 2);
 
 // level multiplier for cast numbers: +100% per level (×1, ×2, ×3 ... no cap for animals that level forever)
 export const lvMult = (lvl) => Math.max(1, lvl);
+// per-number level scaling: +100% per level by default; some animals scale a number differently (Goat Shield +50%)
+export const castMult = (def, key, lvl) => 1 + (Math.max(1, lvl) - 1) * ((def.scale && def.scale[key]) ?? 1);
 // 'lv' token: battle level-ups granted (Goldfish, Sea Dragon): 1 at level 1, 2 from level 2
 export const lvGrant = (lvl) => (lvl >= 2 ? 2 : 1);
 
 export const KEYWORDS = {
   Burn: 'Every 0.5s the enemy team takes damage equal to its Burn stacks, then loses 1 stack. Hits Shield first.',
   Poison: 'Every second the enemy team takes damage equal to its Poison stacks. Poison never wears off. Hits Shield first.',
-  Multicast: 'Each cast happens this many times in a row.',
+  Multicast: 'The whole cast happens this many times in a row, including its On Cast ability.',
   Charge: 'Fills a cooldown by that many seconds right away.',
   'Knock Out': 'The animal leaves the battle: it stops casting and its Ongoing ability stops.',
   'Knocked Out': 'The animal leaves the battle: it stops casting and its Ongoing ability stops.',
@@ -384,6 +386,12 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.2', date: 'Dec 2026', notes: [
+    'Multicast now repeats the whole cast, On Cast ability included.',
+    'Mountain Goat: merging gives +1 Multicast per level and +50% Shield per level (90 / 135 / 180). Each cast wakes up 1 Rock ally, so a level 3 Goat makes its Rock friend cast 3 times.',
+    'Smarter opponents: a population of bots evolved over many generations, testing every buy and layout in simulation and climbing a ladder of ever stronger teams.',
+    'Ranked matches you against stronger evolved teams as your rank rises. Normal runs never meet the weakest 30% of teams anymore.',
+  ] },
   { v: '0.8.1', date: 'Dec 2026', notes: [
     'Shop odds now climb a little every day (tier 1: 95% on day 1). Tier 3 appears on day 4, tier 4 on day 7, tier 5 on day 10.',
     'Team HP is 200 + 100 × Fibonacci(day). Income is 25 + 7 per day (max 80). Rerolls cost 3.',

@@ -2,8 +2,8 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, lvGrant, trinketBonus } from './data.js?v=0.8.1';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.1';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.2';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.2';
 import { makeRng } from '../rng.js?v=0.7.7';
 
 const DT = 0.1, TPS = 10;
@@ -75,7 +75,7 @@ export function simulate(teamA, teamB, opts = {}) {
   function stat(u, key) {
     const s = S[u.side], foe = foeOf(s), B = s.B, def = u.def;
     if (key === 'dmg' && u.alpha !== undefined) return u.alpha;
-    let v = (def.cast[key] || 0) * lvMult(u.lvl);
+    let v = (def.cast[key] || 0) * castMult(def, key, u.lvl);
     if (u.shiny && def.shiny.k === 'stats') v *= 1.25;
     v += (u.perm[key] || 0) + (u.temp[key] || 0);
     if (key === 'dmg') { v += (B.dmg || 0) + (B.perCommon || 0) * commons(s) + (u.pos === TOP_MIDDLE ? B.topDmg || 0 : 0); }
@@ -107,7 +107,7 @@ export function simulate(teamA, teamB, opts = {}) {
   }
   function multiOf(u) {
     const s = S[u.side], B = s.B;
-    let m = (u.def.cast.multi || 1) + (u.perm.multi || 0) + (u.temp.multi || 0);
+    let m = (u.def.cast.multi || 1) + (u.def.lvlMulti ? u.lvl - 1 : 0) + (u.perm.multi || 0) + (u.temp.multi || 0);
     if (hasType(u, 'flying')) m += B.flyMulti || 0;
     if (u.pos === TOP_MIDDLE) m += B.topMulti || 0;
     for (const c of s.units) if (alive(c) && c !== u && c.id === 'peachick' && isEvo(c) && !c.off && (hasType(u, 'flying') || hasType(u, 'grass'))) m += oMul(c);
@@ -208,7 +208,7 @@ export function simulate(teamA, teamB, opts = {}) {
   // ---------------------------------------------------------------- casting
   let chain = null, depth = 0;
   function react(s, fn) { // run reactions with a loop guard (each animal reacts at most once per chain)
-    const top = !chain; if (top) chain = new Set();
+    const top = !chain; if (top) chain = new Set([actor].filter(Boolean));
     if (depth < 12) { depth++; fn(); depth--; }
     if (top) chain = null;
   }
@@ -224,31 +224,35 @@ export function simulate(teamA, teamB, opts = {}) {
     u.lvl = Math.min(3, u.lvl + n); ev({ k: 'lvl', s: u.side, pos: u.pos, lvl: u.lvl, temp: true });
   }
 
+  // Multicast repeats the whole cast: numbers, On Cast ability and the reactions it starts. A top-level repetition
+  // opens its own reaction chain (so a level 3 Goat can make the same Tortoise cast 3 times); a triggered cast's
+  // repetitions stay in the chain that triggered it (no infinite loops).
   function cast(u, triggered) {
+    const n = multiOf(u);
+    for (let r = 0; r < n && alive(u); r++) castOnce(u, triggered, r);
+  }
+  function castOnce(u, triggered, rep) {
     const s = S[u.side], foe = foeOf(s);
     const prev = actor; actor = u;
-    ev({ k: 'cast', s: u.side, pos: u.pos, trig: !!triggered });
-    const n = multiOf(u);
+    ev({ k: 'cast', s: u.side, pos: u.pos, trig: !!triggered, rep });
     let gaveShield = false, gaveHeal = false;
-    for (let r = 0; r < n; r++) {
-      const d = stat(u, 'dmg'); if (d > 0) s.dmgDealt += damage(foe, d, 'hit');
-      const h = stat(u, 'heal'); if (h > 0) { heal(s, h, u); gaveHeal = true; }
-      const sh = stat(u, 'shield'); if (sh > 0) { shield(s, sh, u); gaveShield = true; }
-      const b = stat(u, 'burn'); if (b > 0) { foe.burn += b; foe.burnBy.set(u, (foe.burnBy.get(u) || 0) + b); ev({ k: 'fx', fx: 'burn', s: foe.side, v: b }); s.burnCount = (s.burnCount || 0) + 1; }
-      const p = stat(u, 'poison'); if (p > 0) { foe.poison += p; foe.poisonBy.set(u, (foe.poisonBy.get(u) || 0) + p); ev({ k: 'fx', fx: 'poison', s: foe.side, v: p }); }
-    }
+    const d = stat(u, 'dmg'); if (d > 0) s.dmgDealt += damage(foe, d, 'hit');
+    const h = stat(u, 'heal'); if (h > 0) { heal(s, h, u); gaveHeal = true; }
+    const sh = stat(u, 'shield'); if (sh > 0) { shield(s, sh, u); gaveShield = true; }
+    const b = stat(u, 'burn'); if (b > 0) { foe.burn += b; foe.burnBy.set(u, (foe.burnBy.get(u) || 0) + b); ev({ k: 'fx', fx: 'burn', s: foe.side, v: b }); s.burnCount = (s.burnCount || 0) + 1; }
+    const p = stat(u, 'poison'); if (p > 0) { foe.poison += p; foe.poisonBy.set(u, (foe.poisonBy.get(u) || 0) + p); ev({ k: 'fx', fx: 'poison', s: foe.side, v: p }); }
     u.casts++;
     const first = !u.castOnce; u.castOnce = true;
     if (s.B.castDmg) addTemp(u, 'dmg', s.B.castDmg);
-    onCast(u, first);
-    actor = prev;
-    // reactions
     react(s, () => {
+      onCast(u, first);
+      actor = prev;
       if (gaveShield) for (const o of s.units) if (alive(o) && o !== u && o.id === 'rhino' && u.id !== 'rhino') trigger(o, u.pos);
       if (gaveHeal) for (const o of s.units) if (alive(o) && o !== u && o.id === 'rhino' && o.shiny && u.id !== 'rhino') trigger(o, u.pos);
       for (const o of s.units) if (alive(o) && o !== u && o.id === 'pistolshrimp' && u.id !== 'pistolshrimp' && u.lvl >= (o.shiny ? 2 : 3)) trigger(o, u.pos);
       if (hasType(u, 'toxic')) for (const o of s.units) if (alive(o) && o.id === 'dartfrog' && o !== u) { addTemp(u, 'spd', 5 * o.lvl); }
     });
+    actor = prev;
   }
 
   function onCast(u, first) {
@@ -270,14 +274,12 @@ export function simulate(teamA, teamB, opts = {}) {
         for (const o of tg) if (alive(o) && BOUGHT[o.id]) for (let k = 0; k < reps; k++) BOUGHT[o.id](o, ctxOf(s));
         break;
       }
-      case 'goat': {
+      case 'goat': { // 1 Rock ally per cast; merging adds Multicast (+1 per level) and +50% Shield per level
         const rocks = live(s).filter(o => o !== u && o.id !== 'goat' && hasType(o, 'rock'));
-        react(s, () => {
-          for (let k = 0; k < L && rocks.length; k++) {
-            const o = u.shiny ? rocks.reduce((a, b) => (stat(b, 'dmg') + stat(b, 'shield') > stat(a, 'dmg') + stat(a, 'shield') ? b : a)) : rng.pick(rocks);
-            trigger(o, u.pos);
-          }
-        });
+        if (rocks.length) {
+          const o = u.shiny ? rocks.reduce((a, b) => (stat(b, 'dmg') + stat(b, 'shield') > stat(a, 'dmg') + stat(a, 'shield') ? b : a)) : rng.pick(rocks);
+          trigger(o, u.pos);
+        }
         break;
       }
       case 'elephant': for (const o of live(s)) if (o !== u) { const sh = stat(o, 'shield'); if (sh > 0) addTemp(o, 'dmg', 0.8 * L * sh); } break;

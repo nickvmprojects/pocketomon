@@ -1,11 +1,11 @@
 // Pocketomon · Wildlands UI (region 2). Same app conventions as the Rift: taps only select, moving/buying/selling
 // is drag-only (plus the Buy/Sell buttons in the details sheet). Separate saves, rank and opponents.
-import * as D from './data.js?v=0.8.1';
-import * as R from './run.js?v=0.8.1';
-import { simulate, previewTeam } from './battle.js?v=0.8.1';
-import { monImg } from './art.js?v=0.8.1';
-import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.1';
-import { LIBRARY } from './snapdata.js?v=0.8.1';
+import * as D from './data.js?v=0.8.2';
+import * as R from './run.js?v=0.8.2';
+import { simulate, previewTeam } from './battle.js?v=0.8.2';
+import { monImg } from './art.js?v=0.8.2';
+import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.2';
+import { LIBRARY } from './snapdata.js?v=0.8.2';
 import { IC } from '../icons.js?v=0.7.7';
 import { sfx, unlock as unlockAudio, setMuted } from '../sfx.js?v=0.7.7';
 import { FxLayer } from '../fx.js?v=0.7.7';
@@ -72,8 +72,9 @@ function effOf(m, zone, i) {
   return effOf.c.get(key);
 }
 function baseOf(m) { // level numbers with no buffs, for the glow
-  const def = MON[m.id], k = D.lvMult(m.lvl || 1) * (m.shiny && def.shiny.k === 'stats' ? 1.25 : 1);
-  return { dmg: (def.cast.dmg || 0) * k, heal: (def.cast.heal || 0) * k, shield: (def.cast.shield || 0) * k, burn: (def.cast.burn || 0) * k, poison: (def.cast.poison || 0) * k };
+  const def = MON[m.id], L = m.lvl || 1, sh = m.shiny && def.shiny.k === 'stats' ? 1.25 : 1;
+  const v = (k) => (def.cast[k] || 0) * D.castMult(def, k, L) * sh;
+  return { dmg: v('dmg'), heal: v('heal'), shield: v('shield'), burn: v('burn'), poison: v('poison') };
 }
 const buffCls = (r) => (r < 1.04 ? (r < 0.96 ? 'nerf' : '') : r < 1.25 ? 'b1' : r < 1.75 ? 'b2' : r < 2.5 ? 'b3' : 'b4');
 const FXI = { burn: '🔥', poison: '☠️', heal: '💚', shield: '🛡️' };

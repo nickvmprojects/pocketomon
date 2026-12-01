@@ -40,6 +40,14 @@ const lost = (res, side, t) => 1e6 - hpAt(res, side, t).hp;
   for (let k = 0; k < 4; k++) R.addMon(run, R.rollInst(run, 'duckling', r));
   eq(R.owned(run).filter(o => o.m.id === 'duckling')[0].m.lvl, 4, 'duckling 4 copies → L4');
 }
+// v0.8.2: multicast repeats On Cast; Goat merges give +1 Multicast per level and +50% Shield per level
+{ const r = simulate(team([I('goat', 3), I('tortoise', 1)]), team([]), { log: true });
+  const f = r.log.find(x => x.t >= 6.5 - 1e-9); const casts = f.ev.filter(e => e.k === 'cast' && e.s === 0);
+  eq(casts.filter(e => e.pos === 0).length, 3, 'L3 goat casts 3 times'); eq(casts.filter(e => e.pos === 1).length, 3, 'tortoise triggered 3 times');
+  eq(Math.round(f.s[0].sh), 3 * 180 + (100 + 170 + 240), 'shield: 3 × 180 goat + tortoise 100/170/240'); }
+{ const r = simulate(team([I('goat', 2)]), team([]), { log: true }); eq(Math.round(hpAt(r, 0, 6.5).sh), 270, 'L2 goat: 2 casts × 135'); }
+{ const r = simulate(team([I('fireant'), null, null]), team([]), { log: true }); eq(hpAt(r, 1, 4.0).burn || 0, 5, 'fire ant single cast burn 5'); }
+{ const lz = I('hornlizard', 1); const fa = I('fireant'); const r = simulate(team([lz, fa]), team([]), { log: true }); const f = r.log.find(x => x.t >= 8.0 - 1e-9); eq(f.s[0].lv[1], 1, 'sanity'); }
 // v0.8.1 economy
 import * as D from '../js/wild/data.js';
 eq(D.oddsForDay(1)[0], 95, 'day 1 T1 95%'); eq(D.oddsForDay(4)[2], 5, 'T3 joins day 4'); eq(D.oddsForDay(7)[3], 5, 'T4 joins day 7');
