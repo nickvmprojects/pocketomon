@@ -50,10 +50,16 @@ const lost = (res, side, t) => 1e6 - hpAt(res, side, t).hp;
 { const lz = I('hornlizard', 1); const fa = I('fireant'); const r = simulate(team([lz, fa]), team([]), { log: true }); const f = r.log.find(x => x.t >= 8.0 - 1e-9); eq(f.s[0].lv[1], 1, 'sanity'); }
 // v0.8.1 economy
 import * as D from '../js/wild/data.js';
+import * as B from '../js/wild/battle.js';
 eq(D.oddsForDay(1)[0], 95, 'day 1 T1 95%'); eq(D.oddsForDay(4)[2], 5, 'T3 joins day 4'); eq(D.oddsForDay(7)[3], 5, 'T4 joins day 7');
 eq(D.oddsForDay(10).join(','), '5,35,35,20,5'.split(',').join(','), 'day 10 odds'); eq(D.oddsForDay(30).join(','), '5,5,20,35,35', 'late odds');
 for (let d = 1; d < 30; d++) eq(D.oddsForDay(d).reduce((a, b) => a + b, 0), 100, 'odds sum day ' + d);
 eq(D.teamHp(1), 300, 'hp day 1'); eq(D.teamHp(10), 9100, 'hp day 10'); eq(D.income(1), 32, 'income day 1'); eq(D.income(20), 80, 'income cap');
 { const run = R.newRun('normal', 3); eq(run.phase, 'event', 'day 1 event'); R.chooseEvent(run, 0); run.day = 2; R.startDay(run); eq(run.phase, 'shop', 'no event on day 2'); run.day = 5; R.startDay(run); eq(run.phase, 'event', 'event on day 5'); eq(D.TRINKET[run.event.choices[0].id].tier, 2, 'first event trinket tier 2'); eq(run.event.choices[1].g, 20, 'gold day×4'); eq(D.TRINKET[run.event.choices[2].id].tier, 3, 'unique tier 3'); }
 { const run = R.newRun('normal', 4); R.chooseEvent(run, 0); const r = makeRng(2); for (let k = 0; k < 3; k++) R.addMon(run, R.rollInst(run, 'wombat', r)); eq(run.giftQueue.length, 1, 'merge gift'); eq(R.currentGift(run).tier, 1, 'merge gift tier = animal tier'); }
+{ // v0.8.3: Golden Eagle +50 per win, battle only (never saved)
+  const t = (w) => ({ mons: [null, null, { uid: 1, id: 'eagle', lvl: 2, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: w, livesLost: 0 });
+  eq(B.previewTeam(t(4)).units[2].dmg, 50 * 2 + 50 * 2 * 4, 'eagle +50 per win per level');
+  eq(Object.keys(simulate(t(4), t(0), { seed: 1 }).out[0].perm).length, 0, 'eagle bonus not saved');
+}
 console.log(`rules ok: ${ok} checks`);

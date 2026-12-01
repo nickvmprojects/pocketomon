@@ -2,8 +2,8 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.2';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.2';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.3';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.3';
 import { makeRng } from '../rng.js?v=0.7.7';
 
 const DT = 0.1, TPS = 10;
@@ -86,7 +86,7 @@ export function simulate(teamA, teamB, opts = {}) {
     if (key === 'shield' && u.id === 'conesnail') v += foe.poison * u.lvl * om;
     if (key === 'burn' && u.id === 'salamander') v += 0.5 * u.lvl * foe.burn * om;
     if ((key === 'dmg' || key === 'heal') && u.id === 'whale') v += 160 * u.lvl * live(s).filter(o => o !== u && o.lvl >= (u.shiny ? 2 : 3)).length * om;
-    if (key === 'dmg' && u.id === 'eagle') v += 60 * u.lvl * s.wins * om;
+    if (key === 'dmg' && u.id === 'eagle') v += 50 * u.lvl * s.wins * om;
     if (key === 'burn' && u.id === 'bowerchick' && isEvo(u)) v += u.lvl * distinctTrinkets(s);
     if (v === 0) return 0;
     let p = (u.perm['p' + key] || 0) + (u.temp['p' + key] || 0);

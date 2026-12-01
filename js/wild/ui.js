@@ -1,11 +1,11 @@
 // Pocketomon · Wildlands UI (region 2). Same app conventions as the Rift: taps only select, moving/buying/selling
 // is drag-only (plus the Buy/Sell buttons in the details sheet). Separate saves, rank and opponents.
-import * as D from './data.js?v=0.8.2';
-import * as R from './run.js?v=0.8.2';
-import { simulate, previewTeam } from './battle.js?v=0.8.2';
-import { monImg } from './art.js?v=0.8.2';
-import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.2';
-import { LIBRARY } from './snapdata.js?v=0.8.2';
+import * as D from './data.js?v=0.8.3';
+import * as R from './run.js?v=0.8.3';
+import { simulate, previewTeam } from './battle.js?v=0.8.3';
+import { monImg } from './art.js?v=0.8.3';
+import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.3';
+import { LIBRARY } from './snapdata.js?v=0.8.3';
 import { IC } from '../icons.js?v=0.7.7';
 import { sfx, unlock as unlockAudio, setMuted } from '../sfx.js?v=0.7.7';
 import { FxLayer } from '../fx.js?v=0.7.7';

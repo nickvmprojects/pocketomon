@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.2';
+export const VERSION = '0.8.3';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -174,7 +174,7 @@ export const MONS = [
     { shiny: { k: 'stats' }, flavor: 'Trades up shells. Shares the hurry.', tags: ['ongoing'] }),
   M('pistolshrimp', 'Pistol Shrimp', 4, ['fire', 'water'], 50, 9.0, { heal: 40, burn: 6 }, 'Also casts whenever an ally of level 3 or higher casts. (Not other Pistol Shrimps.)',
     { shiny: { k: 'unique', text: 'Reacts to allies of level 2 or higher.' }, flavor: 'Snaps so hard the water boils.', tags: ['react'] }),
-  M('eagle', 'Golden Eagle', 4, ['brawler', 'flying'], 45, 4.5, { dmg: 50, multi: 2 }, '**Ongoing**: +{60} Damage for each win this run.',
+  M('eagle', 'Golden Eagle', 4, ['brawler', 'flying'], 45, 4.5, { dmg: 50, multi: 2 }, '**Ongoing**: +{50} Damage for each win this run.',
     { shiny: { k: 'cd' }, flavor: 'Every victory is another feather.', tags: ['ongoing'] }),
   // ---------------- Tier 5 (Legendary)
   M('elephant', 'Elephant', 5, ['rock'], 55, 5.5, { shield: 500 }, '**On Cast**: allies gain Damage this battle equal to {x0.8} their Shield.',
@@ -386,6 +386,9 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.3', date: 'Dec 2026', notes: [
+    'Golden Eagle: +50 Damage per win (was +60).',
+  ] },
   { v: '0.8.2', date: 'Dec 2026', notes: [
     'Multicast now repeats the whole cast, On Cast ability included.',
     'Mountain Goat: merging gives +1 Multicast per level and +50% Shield per level (90 / 135 / 180). Each cast wakes up 1 Rock ally, so a level 3 Goat makes its Rock friend cast 3 times.',
