@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.0';
+export const VERSION = '0.8.1';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -13,7 +13,7 @@ export const RULES = {
   shopSlots: 5,
   startLives: 5,
   winsToChampion: 10,
-  rerollCost: 2,
+  rerollCost: 3,
   copyBias: 0.15,          // chance a shop slot shows an animal you already own
   shinyChance: 0.03,
   burnTick: 0.5,           // burn deals its stacks every 0.5s, then loses 1 stack
@@ -21,17 +21,32 @@ export const RULES = {
   giftOptions: 3,
 };
 
-// team HP by day, fitted to bot damage per second so fights last ~12s early and ~10s late (faster for strong teams).
-// Late fights deal thousands per second (Boulder gives +5000). Past the table it grows 30% a day.
-const HP_TABLE = [0, 220, 480, 680, 1000, 1350, 1550, 1950, 2500, 3400, 5000, 6400, 8000, 10500, 12500, 17000, 22000];
-export const teamHp = (day) => (day < HP_TABLE.length ? HP_TABLE[day] : Math.round(HP_TABLE[HP_TABLE.length - 1] * Math.pow(1.3, day - HP_TABLE.length + 1)));
-export const income = (day) => Math.min(30 + 10 * day, 100);
+// team HP = 200 + 100 × Fibonacci(day): 300, 400, 500, 700, 1000, 1500, 2300, 3600, 5700, 9100...
+const FIB = [1, 2]; while (FIB.length < 60) FIB.push(FIB[FIB.length - 1] + FIB[FIB.length - 2]);
+export const teamHp = (day) => 200 + 100 * FIB[Math.max(0, Math.min(FIB.length, day) - 1)];
+export const income = (day) => Math.min(25 + 7 * day, 80);
 
-// shop rank = the highest tier the shop can stock. Market Permit adds 1.
-export const rankForDay = (day) => Math.min(5, 1 + Math.floor(day / 2));
-export const RANK_WEIGHTS = [null, [1], [0.7, 0.3], [0.45, 0.35, 0.2], [0.3, 0.3, 0.25, 0.15], [0.2, 0.25, 0.25, 0.2, 0.1]];
-// gift (trinket) tier odds by shop rank; tier 6 (mythical) only at rank 5
-export const GIFT_WEIGHTS = [null, [1], [0.75, 0.25], [0.5, 0.35, 0.15], [0.35, 0.3, 0.22, 0.13], [0.2, 0.25, 0.25, 0.17, 0.1, 0.03]];
+// Shop odds by day (in %): every day each unlocked tier above 1 gains 5% (cap 35%), taken from tier 1 (floor 5%),
+// then from the next-lowest tier (floor 5%). Tier 2 unlocks on day 1, tier 3 on day 4, tier 4 on day 7, tier 5 on day 10.
+// Day 1: 95/5 · day 4: 75/20/5 · day 7: 40/35/20/5 · day 10: 5/35/35/20/5 · day 16+: 5/5/20/35/35
+const ODDS = [null];
+{
+  let o = [100, 0, 0, 0, 0];
+  for (let d = 1; d <= 40; d++) {
+    for (let t = 1; t < 5; t++) {
+      const unlock = 1 + 3 * (t - 1);
+      if (d < unlock) continue;
+      const add = Math.min(5, 35 - o[t]);
+      if (add <= 0) continue;
+      let need = add;
+      for (let k = 0; k < t && need > 0; k++) { const take = Math.min(need, o[k] - 5 > 0 ? o[k] - 5 : 0); o[k] -= take; need -= take; }
+      o[t] += add - need;
+    }
+    ODDS.push(o.slice());
+  }
+}
+export const oddsForDay = (day) => ODDS[Math.max(1, Math.min(ODDS.length - 1, day))].slice();
+export const maxTierForDay = (day) => { const o = oddsForDay(day); let t = 1; o.forEach((v, i) => { if (v > 0) t = i + 1; }); return t; };
 
 export const TYPES = {
   brawler: { name: 'Brawler', icon: '🥊', color: '#ff8f6b', dark: '#7a2f1c', voice: 'martial' },
@@ -246,7 +261,7 @@ export const TRINKETS = [
   T('collar', 'Shiny Collar', 1, '📿', 'At the start of each day, a random animal you own gets +8 Sell Value.', { daySell: 8 }),
   T('acorns', 'Acorn Stash', 1, '🌰', '+3 gold income each day.', { income: 3 }),
   T('ribbon', 'Blue Ribbon', 1, '🎗️', 'On Victory: +8 gold.', { winGold: 8 }),
-  T('bone', 'Buried Bone', 1, '🦴', 'The next time you lose a battle, gain a random trinket of the best rarity your shop rank allows. Then it\'s used up.', { lossGift: 1 }),
+  T('bone', 'Buried Bone', 1, '🦴', 'The next time you lose a battle, gain a random trinket of the highest tier your shop can roll. Then it\'s used up.', { lossGift: 1 }),
   T('twinseed', 'Twin Seeds', 1, '🌱', 'Your next gift trinket (not unique) comes with 1 extra copy. Then it\'s used up.', { dupNext: 1 }),
   T('saltlick', 'Salt Lick', 1, '🧂', 'Tier 1 animals show up twice as often in your shop.', { lureT1: 1 }, true),
   T('chime', 'Wind Chime', 1, '🎐', 'Animals in your shop have +4% Cooldown Speed.', { shopSpd: 4 }),
@@ -265,7 +280,7 @@ export const TRINKETS = [
   T('emberbell', 'Ember Bell', 2, '🔔', 'Fire animals in your shop have +5 Burn.', { shopFireBurn: 5 }),
   T('emberstone', 'Ember Stone', 2, '🔥', 'Your Fire animals have +3 Burn.', { fireBurn: 3 }),
   T('mitts', 'Bear Paw Mitts', 2, '🧤', 'Take every choice from your next gift. Then it\'s used up.', { greedyNext: 1 }),
-  T('permit', 'Market Permit', 2, '📜', 'Shop rank +1 (the shop can stock higher tiers sooner).', { rank: 1 }),
+  T('permit', 'Market Permit', 2, '📜', 'Your shop odds are 1 day ahead (higher tiers sooner).', { rank: 1 }),
   T('cache', 'Squirrel Cache', 2, '🐿️', 'At the end of each day, +1 gold for every 10 gold you have.', { interest: 1 }, true),
   T('venombell', 'Venom Bell', 2, '🛎️', 'Toxic animals in your shop have +6 Poison.', { shopToxicPoison: 6 }),
   T('venomsac', 'Venom Sac', 2, '🧪', 'Your Toxic animals have +3 Poison.', { toxicPoison: 3 }),
@@ -283,7 +298,7 @@ export const TRINKETS = [
   T('tripseed', 'Triplet Seeds', 3, '🌻', 'Your next gift trinket (not unique) comes with 2 extra copies. Then it\'s used up.', { dupNext: 2 }),
   T('tusk', 'Tusk Club', 3, '🦣', 'Battle Start: your animal with the longest cooldown gets +50% Damage this battle.', { tusk: 50 }, true),
   T('thunderbell', 'Thunder Bell', 3, '⚡', 'Animals in your shop have +25 Damage.', { shopDmg: 25 }),
-  T('dice', 'Loaded Dice', 3, '🎲', 'The first shop each day only stocks the highest tier your shop rank allows.', { rigged: 1 }, true),
+  T('dice', 'Loaded Dice', 3, '🎲', 'The first shop each day only stocks the highest tier your shop can roll.', { rigged: 1 }, true),
   T('moss', 'Healing Moss', 3, '🍃', 'Your team receives 25% more Heal.', { healRecv: 25 }),
   T('hide', 'Thick Hide', 3, '🐘', 'Your team receives 25% more Shield.', { shieldRecv: 25 }),
   T('scrapclaw', 'Scrap Claw', 3, '🦀', 'Your animals have +2 Damage for each Common trinket you own.', { perCommon: 2 }),
@@ -325,6 +340,8 @@ export const TRINKETS = [
   T('rainbowscale', 'Rainbow Scale', 6, '✨', 'Every animal in your shop is shiny.', { allShiny: 1 }, true),
   T('endless', 'Endless Seeds', 6, '🌳', 'Every gift trinket (not unique) comes with 1 extra copy.', { dupAll: 1 }, true),
 ];
+TRINKETS.push(T('laststand', 'Last Stand', 4, '🫀', '+25% team HP. (Only from the comeback event.)', { hpP: 25 }, true));
+TRINKETS[TRINKETS.length - 1].special = true;
 export const TRINKET = Object.fromEntries(TRINKETS.map(t => [t.id, t]));
 export const JUNK = TRINKETS.filter(t => t.tier === 0).map(t => t.id);
 export const TIER_NAMES = ['Junk', 'Common', 'Uncommon', 'Rare', 'Super Rare', 'Legendary', 'Mythical'];
@@ -367,6 +384,14 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.1', date: 'Dec 2026', notes: [
+    'Shop odds now climb a little every day (tier 1: 95% on day 1). Tier 3 appears on day 4, tier 4 on day 7, tier 5 on day 10.',
+    'Team HP is 200 + 100 × Fibonacci(day). Income is 25 + 7 per day (max 80). Rerolls cost 3.',
+    'Events only on days 1, 5, 9, 13...: a trinket (tier 2, then 3, 4, 5), gold (day × 4), or a unique trinket one tier higher.',
+    'No more gift after every battle: merges give the trinket now (pick 1 of 3 of the animal\'s tier). The Duckling gets one every level.',
+    'Lose 4 times and a comeback event appears: a mystery level 2 tier 4 animal, 1 of 3 tier 4 trinkets, or Last Stand (+25% team HP).',
+    'Smaller sprites with more room around them.',
+  ] },
   { v: '0.8.0', date: 'Dec 2026', notes: [
     'New region: Wildlands. Pick it from the region switch on the title screen. Its saves, rank and opponents are separate from the Rift.',
     '64 plain animals across 5 tiers and 11 types, on a 3×2 grid where the right column faces the enemy.',

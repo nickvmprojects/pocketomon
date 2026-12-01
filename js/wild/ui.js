@@ -1,11 +1,11 @@
 // Pocketomon · Wildlands UI (region 2). Same app conventions as the Rift: taps only select, moving/buying/selling
 // is drag-only (plus the Buy/Sell buttons in the details sheet). Separate saves, rank and opponents.
-import * as D from './data.js?v=0.8.0';
-import * as R from './run.js?v=0.8.0';
-import { simulate, previewTeam } from './battle.js?v=0.8.0';
-import { monImg } from './art.js?v=0.8.0';
-import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.0';
-import { LIBRARY } from './snapdata.js?v=0.8.0';
+import * as D from './data.js?v=0.8.1';
+import * as R from './run.js?v=0.8.1';
+import { simulate, previewTeam } from './battle.js?v=0.8.1';
+import { monImg } from './art.js?v=0.8.1';
+import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.1';
+import { LIBRARY } from './snapdata.js?v=0.8.1';
 import { IC } from '../icons.js?v=0.7.7';
 import { sfx, unlock as unlockAudio, setMuted } from '../sfx.js?v=0.7.7';
 import { FxLayer } from '../fx.js?v=0.7.7';
@@ -222,9 +222,9 @@ function confetti(n) {
 function showCelebration(item, done) {
   const el = document.createElement('div'); el.className = 'celebrate'; let dur = 1500;
   const owned = (id) => (R.owned(run).find(o => o.m.id === id) || {}).m || { id, lvl: 1 };
-  if (item.k === 'merge' || item.k === 'evo' || item.k === 'shiny') {
+  if (item.k === 'merge' || item.k === 'evo' || item.k === 'shiny' || item.k === 'hatch') {
     const m = owned(item.id), def = MON[item.id];
-    const title = item.k === 'evo' ? 'EVOLVED!' : item.k === 'shiny' ? 'SHINY!' : `LEVEL ${item.lvl}${item.lvl >= 3 ? '!!' : '!'}`;
+    const title = item.k === 'evo' ? 'EVOLVED!' : item.k === 'shiny' ? 'SHINY!' : item.k === 'hatch' ? 'HATCHED!' : `LEVEL ${item.lvl}${item.lvl >= 3 ? '!!' : '!'}`;
     const sub = item.k === 'evo' ? `${esc(def.name)} → ${esc(def.evo.name)}` : `${esc(nameOf(m))}${item.k === 'merge' ? ` <span class="stars">${stars(item.lvl)}</span>` : ''}`;
     el.innerHTML = `<div class="cel-box merge l${Math.min(3, item.lvl || 3)}" style="${typeStyle(m)}"><div class="burst"></div>${confetti(item.k === 'merge' && item.lvl < 3 ? 28 : 44)}
       <div class="cel-art wart">${monImg(m)}</div><div class="cel-title">${title}</div><div class="cel-sub">${sub}</div>
@@ -254,7 +254,7 @@ function dayIntro() {
   const left = RULES.winsToChampion - run.wins;
   el.innerHTML = `<div class="di-box"><div class="di-k">${run.mode === 'ranked' ? 'RANKED RUN' : 'WILDLANDS RUN'} · ${left} WIN${left === 1 ? '' : 'S'} TO CHAMPION</div>
     <div class="di-day"><small>DAY</small>${run.day}</div><div class="di-track">${winPips(run.wins)}</div><div class="di-lives">${lifeHearts(run.lives)}</div>
-    <div class="di-s">Team HP ${D.teamHp(run.day)} · shop up to tier ${R.shopRank(run)}</div></div>`;
+    <div class="di-s">Team HP ${D.teamHp(run.day)} · shop up to tier ${R.shopRank(run)}${R.isEventDay(run.day) ? ' · event today' : ` · next event day ${run.day + (4 - ((run.day - 1) % 4))}`}</div></div>`;
   document.body.appendChild(el); sfx.day();
   let closed = false;
   const close = () => { if (closed) return; closed = true; el.classList.add('out'); setTimeout(() => el.remove(), 250); };
@@ -295,7 +295,7 @@ function renderEvent() {
   const ev = run.event, pend = ui.pending !== null ? ev.choices[ui.pending] : null;
   const isSel = ui.sel, selM = isSel && (isSel.zone === 'team' ? run.team : run.bench)[isSel.i];
   $app.innerHTML = `${topbar()}<main class="fit eventfit">
-    <div class="evhead"><div class="kick">${ev.trainer ? 'BEFORE YOU SET OUT' : `DAY ${run.day} · PICK ONE`}</div><h2>${esc(ev.title)}</h2>
+    <div class="evhead"><div class="kick">${ev.trainer ? 'BEFORE YOU SET OUT' : ev.comeback ? 'LAST LIFE · PICK ONE' : `DAY ${run.day} EVENT · PICK ONE`}</div><h2>${esc(ev.title)}</h2>
     ${pend ? `<div class="note pick">Tap a glowing animal for <b>${esc(pend.title)}</b> <button class="small" data-act="cancelpick">Cancel</button></div>` : ''}</div>
     <div class="choices tarot ${ev.trainer ? 'big' : ''}">${ev.choices.map((c, i) => {
       const blocked = R.choiceBlocked(run, c), mon = c.id && MON[c.id] && (c.kind === 'wild' || c.kind === 'egg');
@@ -307,7 +307,7 @@ function renderEvent() {
     ${run.trainers.length ? `<div class="evteam">${teamRows({ target: pend && pend.needsTarget ? pend : null })}</div>`
       : `<div class="evintro"><div class="dims">${D.TYPE_KEYS.map(k => `<i>${TYPES[k].icon}</i>`).join('')}</div>
          <p>64 animals, 11 types, one 3×2 grid. The right column faces the enemy. Buy animals, merge copies, and fight one 30 second battle a day.</p>
-         <p class="dim">Your trainer's perk lasts the whole run. Win ${RULES.winsToChampion} before you lose your lives.</p></div>`}
+         <p class="dim">Your trainer's perk lasts the whole run. Merges give trinkets; events come every 4 days. Win ${RULES.winsToChampion} before you lose your lives.</p></div>`}
   </main>${selM && !pend ? detail(selM, { zone: isSel.zone, i: isSel.i, sheet: true, info: true }) : ''}${giftPanel()}`;
 }
 function giftPanel() {
@@ -315,7 +315,7 @@ function giftPanel() {
   saveRun();
   if (q.kind === 'trainer') return `<div class="popup"><div class="tpick"><div class="kick">TRAINER'S WHISTLE</div><h2>Pick another trainer</h2><div class="sub">You keep their perk too.</div>
     <div class="choices">${q.options.map(id => { const t = D.TRAINER[id]; return `<button class="choice row" data-act="pickgift" data-id="${id}"><div class="c-ic">${t.face}</div><div class="c-t">${esc(t.name)}</div><div class="c-d">${esc(t.perk)}</div></button>`; }).join('')}</div></div></div>`;
-  return `<div class="popup"><div class="tpick"><div class="kick">${q.why === 'loss' ? 'A CONSOLATION GIFT' : q.why === 'win' ? 'VICTORY GIFT' : 'GIFT'}</div><h2>${q.greedy ? 'Take them all!' : 'Pick a trinket'}</h2>
+  return `<div class="popup"><div class="tpick"><div class="kick">${q.why === 'merge' ? `MERGE BONUS · TIER ${q.tier} TRINKET` : q.why === 'comeback' ? 'SECOND WIND · TIER 4 TRINKET' : 'GIFT'}</div><h2>${q.greedy ? 'Take them all!' : 'Pick a trinket'}</h2>
     <div class="sub">Trinkets last the whole run.${run.giftQueue.length > 1 ? ` (${run.giftQueue.length - 1} more after this)` : ''}</div>
     <div class="choices">${q.options.map(id => { const t = TRINKET[id]; return `<button class="choice row" data-act="pickgift" data-id="${id}">
       <div class="c-ic">${t.icon}</div><div class="c-t">${esc(t.name)} <span class="ttier t${t.tier}">${D.TIER_NAMES[t.tier]}</span>${t.unique ? ' <span class="uniq">UNIQUE</span>' : ''}</div><div class="c-d">${esc(t.desc)}</div></button>`; }).join('')}</div></div></div>`;
@@ -341,7 +341,7 @@ function renderShop() {
   if (run.onlyTier) pend.push(`🧪 tier ${run.onlyTier.tier} only (${run.onlyTier.left} more)`);
   $app.innerHTML = `${topbar()}<main class="fit shopfit" data-act-bg="1">
     ${teamRows()}
-    <div class="zlabel zshop"><b>Shop</b><span>tier ${R.shopRank(run)} max${run.sale ? ' · <b class="good">SALE −5</b>' : ''}${pend.length ? ' · ' + pend.join(' · ') : ''}</span></div>
+    <div class="zlabel zshop"><b>Shop</b><span>${R.shopOdds(run).map((v, i) => v ? `T${i + 1} ${v}%` : '').filter(Boolean).join(' · ')}${run.sale ? ' · <b class="good">SALE −5</b>' : ''}${pend.length ? ' · ' + pend.join(' · ') : ''}</span></div>
     <div class="zone shop" style="--c:${cols};--r:${Math.ceil(n / cols)}">${run.shop.map((o, i) => o.mon ? card(R.offerInst(run, i), {
       zone: 'shop', i, price: R.offerPrice(run, i), locked: o.locked, sel: sel && sel.zone === 'shop' && sel.i === i, own: ownTag(o.mon),
     }) : '<div class="card sold">SOLD</div>').join('')}</div>
@@ -387,16 +387,17 @@ function modal(html, own) { $modal.innerHTML = `<div class="m-box">${html}${own 
 function closeModal() { $modal.classList.add('hidden'); $modal.innerHTML = ''; }
 function helpHtml() {
   return `<div class="kick">FIELD GUIDE</div><h2>How to play Wildlands</h2>
-  <p>Each <b>day</b>: pick 1 of 3 <b>events</b> (the very first one is your <b>trainer</b>), shop for animals, then fight <b>one 30 second battle</b> against another trainer's team from the same day. After every battle you get a <b>gift</b>: pick 1 of 3 trinkets. Win ${RULES.winsToChampion} battles to become Champion; lose all your lives and the run ends.</p>
+  <p>Each <b>day</b>: pick 1 of 3 <b>events</b> (the very first one is your <b>trainer</b>), shop for animals, then fight <b>one 30 second battle</b> against another trainer's team from the same day. Events happen on day 1 (your trainer) and then every 4 days. Win ${RULES.winsToChampion} battles to become Champion; lose all your lives and the run ends.</p>
   <p><b>The grid</b>: your team is 3 columns × 2 rows. The <b>right column is the front</b> and faces the enemy. "In front" is the slot to the right, "behind" the slot to the left, "above/below" the other row. "Adjacent" means left, right, above or below. The <b>top middle</b> slot is special for some trinkets.</p>
   <p><b>Battles</b> are automatic. Each animal casts when its cooldown fills: Damage hits the enemy team's shared HP, Heal and Shield help yours. <b>Burn</b> deals its stacks every 0.5s and fades by 1. <b>Poison</b> deals its stacks every second and never fades. Shield blocks everything first, including Burn and Poison. After 30s, <b>sudden death</b> drains both teams. Ties go to you.</p>
-  <p><b>Merging</b>: 3 copies → level 2, two level 2s → level 3. Every level adds +100% to its numbers (×2, ×3). The Duckling only needs 2 copies and then every copy adds a level, forever. The Mantis Shrimp levels up on every win.</p>
+  <p><b>Merging</b>: 3 copies → level 2, two level 2s → level 3. Every level adds +100% to its numbers (×2, ×3), and <b>every merge gives a trinket</b>: pick 1 of 3 of that animal's tier. The Duckling only needs 2 copies, then every copy adds a level (and a trinket), forever. The Mantis Shrimp levels up on every win.</p>
+  <p><b>Events</b> (days 5, 9, 13...): a trinket (tier 2, then 3, 4, 5), gold (day × 4), or a unique trinket one tier higher. Lose 4 times and a <b>comeback</b> event appears: a mystery level 2 tier 4 animal, 1 of 3 tier 4 trinkets, or Last Stand (+25% team HP).</p>
   <p><b>Evolution</b>: a few animals evolve when they meet a goal (reach level 3, collect trinkets, get knocked out...). They keep their level and stats and gain a new ability.</p>
   <p><b>Shiny</b> animals (3% of offers) are special: +25% numbers, 1s faster, or a unique twist. It says which in their details.</p>
   <p><b>Knock Out</b>: some animals knock out allies or enemies. Knocked out animals stop casting for the rest of the battle unless something revives them.</p>
   <p><b>Tap</b> any card for details (tap another to switch, ✕ or empty space to close). <b>Drag</b> shop cards onto your team or bench to buy, drag your animals to swap them, or onto the bottom bar to sell.</p>
   <p><b>Trinkets</b> last the whole run and most stack. [Unique] ones you can only own once. Some are used up after one use.</p>
-  <p><b>Shop rank</b> (🏪) is the highest tier your shop can stock. It goes up every 2 days.</p>
+  <p><b>Shop odds</b> climb every day: 95% tier 1 on day 1, tier 3 from day 4, tier 4 from day 7, tier 5 from day 10. The shop label shows today's odds; 🏪 is the highest tier it can roll.</p>
   <p><b>Ranked</b> has its own rank for Wildlands: 6+ wins rank up, 5 holds, under 5 rank down. Ranks: ${D.RANKS.map(r => r.icon + ' ' + r.name).join(' → ')}.</p>
   <h3>Types</h3><p>${D.TYPE_KEYS.map(k => `${TYPES[k].icon} ${TYPES[k].name}`).join(' · ')}. Many animals have two. Some abilities care about types.</p>
   <h3>Keywords</h3>${['Burn', 'Poison', 'Multicast', 'Charge', 'Knock Out', 'Ongoing', 'Battle Start', 'On Cast', 'On Victory', 'On Bought', 'Junk'].map(k => `<p><b class="kw" data-act="kw" data-k="${k}">${k}</b>: ${esc(D.KEYWORDS[k])}</p>`).join('')}

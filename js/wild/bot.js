@@ -1,9 +1,9 @@
 // Wildlands bots: play a run like a player would. A third are "tryhards" that test buys and layouts by simulation
 // (the user wants bots as strong as real players, so ranked stays challenging).
-import { MON, MONS, TRINKET, RULES, TRAINERS } from './data.js?v=0.8.0';
-import * as R from './run.js?v=0.8.0';
-import { simulate } from './battle.js?v=0.8.0';
-import { hasType, typesOf } from './abil.js?v=0.8.0';
+import { MON, MONS, TRINKET, RULES, TRAINERS } from './data.js?v=0.8.1';
+import * as R from './run.js?v=0.8.1';
+import { simulate } from './battle.js?v=0.8.1';
+import { hasType, typesOf } from './abil.js?v=0.8.1';
 
 export function makeProfile(r, tryhard = false) {
   return { tryhard, greed: 0.3 + r() * 0.5, favType: r.pick(Object.keys({ brawler: 1, grass: 1, water: 1, fire: 1, hoarder: 1, bug: 1, ghost: 1, toxic: 1, rock: 1, flying: 1, dragon: 1 })), rerolls: tryhard ? 4 : 1 + r.int(2) };
@@ -34,7 +34,8 @@ export function botEvent(run, r, prof) {
     else if (c.kind === 'wild') s += 6 + MON[c.id].tier;
     else if (c.kind === 'egg') s += 9;
     else if (c.kind === 'gold') s += c.g / 5;
-    else if (c.kind === 'trinket') s += 5 + TRINKET[c.id].tier;
+    else if (c.kind === 'trinket') s += 5 + TRINKET[c.id].tier + (c.id === 'laststand' ? 3 : 0);
+    else if (c.kind === 'pick4') s += 9;
     else if (c.kind === 'feast') s += 5 + run.day * 0.3;
     else if (c.kind === 'revive') s += 3 + (RULES.startLives - run.lives) * 2;
     else s += 2;

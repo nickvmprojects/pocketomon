@@ -1,12 +1,12 @@
 // Wildlands run logic: days, events, shop, merging, gifts, evolution, snapshots. Pure state functions used by
 // the UI and the bot simulator. Randomness comes from run.rs (saved).
 import {
-  RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, rankForDay, RANK_WEIGHTS, GIFT_WEIGHTS,
+  RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, oddsForDay, maxTierForDay,
   price, sellPerCopy, trinketBonus, adjacent, lvMult,
-} from './data.js?v=0.8.0';
-import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.0';
+} from './data.js?v=0.8.1';
+import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.1';
 import { makeRng, hash } from '../rng.js?v=0.7.7';
-import { rateTeam, previewTeam } from './battle.js?v=0.8.0';
+import { rateTeam, previewTeam } from './battle.js?v=0.8.1';
 
 export const rngOf = (run) => makeRng(run.rs);
 const save = (run, r) => { run.rs = r.state(); };
@@ -16,7 +16,11 @@ export const bonusOf = (run) => trinketBonus(run.trinkets);
 export const hasTrainer = (run, id) => (run.trainers || []).includes(id);
 export const benchSize = () => RULES.benchSlots;
 export const shopSize = (run) => RULES.shopSlots + (hasTrainer(run, 'scout') ? 1 : 0);
-export const shopRank = (run) => Math.min(5, rankForDay(run.day) + (bonusOf(run).rank || 0));
+// shop odds follow the day (Market Permit: 1 day ahead per copy). shopRank = highest tier the shop can roll today.
+const oddsDay = (run) => run.day + (bonusOf(run).rank || 0);
+export const shopOdds = (run) => oddsForDay(oddsDay(run));
+export const shopRank = (run) => maxTierForDay(oddsDay(run));
+export const isEventDay = (day) => day === 1 || (day - 1) % 4 === 0;
 export const maxLives = (run) => RULES.startLives + (hasTrainer(run, 'vet') ? 1 : 0);
 export const livesLost = (run) => run.losses;
 const PRIMAL = (run) => 1 + (bonusOf(run).primal || 0) / 100;
@@ -35,7 +39,7 @@ export function newRun(mode, seed = (Date.now() ^ Math.floor(Math.random() * 1e9
   const run = {
     v: 1, region: 'wild', mode, seed, rs: 0, day: 1, gold: 0, wins: 0, losses: 0, lives: RULES.startLives,
     trainers: [], trinkets: [], team: Array(RULES.teamSlots).fill(null), bench: Array(RULES.benchSlots).fill(null), shop: [],
-    freeRerolls: 0, rerollBank: 0, uid: 1, giftQueue: [], shopBuff: { dmg: 0, toxicPoison: 0 }, pend: { fly: [], toxic: [] },
+    freeRerolls: 0, rerollBank: 0, uid: 1, giftQueue: [], eventQueue: [], shopBuff: { dmg: 0, toxicPoison: 0 }, pend: { fly: [], toxic: [] },
     onlyTier: null, phase: 'event', event: null, history: [], dmgTotal: {},
   };
   run.rs = r.state();
@@ -73,18 +77,22 @@ export function startDay(run) {
     for (const o of run.shop) if (o.mon) addPerm(run, o.mon, 'dmg', 50 * m.lvl);
     if (m.shiny) for (const x of run.team) if (x && hasType(x, 'grass')) addPerm(run, x, 'dmg', 50 * m.lvl);
   }
-  run.event = makeEvent(run, r);
-  run.phase = 'event';
+  // events: the trainer on day 1, then days 5, 9, 13... The comeback event (after the 4th loss) comes first.
+  const evs = [];
+  if (run.comebackDue) { evs.push(makeComeback(run, r)); run.comebackDue = false; }
+  if (isEventDay(run.day)) evs.push(makeEvent(run, r));
+  run.event = evs.shift() || null; run.eventQueue = evs;
+  run.phase = run.event ? 'event' : 'shop';
   save(run, r);
 }
 
 function shopTierWeights(run) {
-  const b = bonusOf(run), rank = shopRank(run);
-  let w = RANK_WEIGHTS[rank].slice();
+  const b = bonusOf(run);
+  let w = shopOdds(run);
   if (b.lureT1) w[0] *= 2;
-  if (b.lureT12) { w[0] *= 1.5; if (w[1] !== undefined) w[1] *= 1.5; }
-  if (b.vip) { w = w.map((x, i) => (i < 2 ? 0 : x)); if (!w.some(x => x > 0)) w = [0, 0, 1]; }
-  if (run.rigged) w = w.map((x, i) => (i === w.length - 1 ? 1 : 0));
+  if (b.lureT12) { w[0] *= 1.5; w[1] *= 1.5; }
+  if (b.vip) { w = w.map((x, i) => (i < 2 ? 0 : x)); if (!w.some(x => x > 0)) w = [0, 0, 1, 0, 0]; }
+  if (run.rigged) { const top = shopRank(run) - 1; w = w.map((x, i) => (i === top ? 1 : 0)); }
   return w;
 }
 export function rollShop(run, r, keepLocked) {
@@ -137,49 +145,43 @@ export function offerPrice(run, i) {
 }
 
 // ---------------------------------------------------------------- events
-const EVENT_KINDS = [
-  { kind: 'gold', w: 3 }, { kind: 'wild', w: 3 }, { kind: 'rerolls', w: 1.5 }, { kind: 'sale', w: 1.5 }, { kind: 'revive', w: 1 },
-  { kind: 'trinket', w: 1.6 }, { kind: 'feast', w: 2 }, { kind: 'egg', w: 1.2 }, { kind: 'shine', w: 0.6 }, { kind: 'gamble', w: 1 },
-];
+// Day 1: pick a trainer. Days 5, 9, 13...: a trinket (tier 2, then 3, 4, 5), gold (day × 4), or a unique trinket one
+// tier higher. After the 4th loss: the comeback event.
+const TIER_WORD = ['Junk', 'Common', 'Uncommon', 'Rare', 'Super Rare', 'Legendary', 'Mythical'];
+export const eventNumber = (day) => Math.floor((day - 1) / 4);
 export function makeEvent(run, r) {
   if (!run.trainers.length) {
     const picks = r.shuffle(TRAINERS).slice(0, 3);
     return { title: 'Choose your trainer', trainer: true, choices: picks.map(t => ({ kind: 'trainer', id: t.id, icon: t.face, title: t.name, desc: t.perk })) };
   }
-  const kinds = EVENT_KINDS.filter(k => eventAllowed(run, k.kind)), chosen = [];
-  while (chosen.length < 3 && kinds.length) { const i = r.weighted(kinds.map(k => k.w)); chosen.push(kinds[i].kind); kinds.splice(i, 1); }
-  const title = r.pick(['Tracks by the river', 'A rustle in the tall grass', 'The ranger station is open', 'Dawn at the watering hole', 'A traveling vet waves', 'Feathers on the trail', 'Something shiny in the mud']);
-  return { title, choices: chosen.map(k => buildChoice(run, k, r)) };
+  const tier = Math.min(5, eventNumber(run.day) + 1), utier = Math.min(6, tier + 1);
+  const normal = giftPool(run, tier).filter(t => !t.unique);
+  let uniq = giftPool(run, utier).filter(t => t.unique);
+  for (let t = utier - 1; !uniq.length && t >= 1; t--) uniq = giftPool(run, t).filter(x => x.unique);
+  const t1 = r.pick(normal.length ? normal : giftPool(run, tier)), t2 = uniq.length ? r.pick(uniq) : r.pick(giftPool(run, utier));
+  const g = run.day * 4;
+  const title = r.pick(['Tracks by the river', 'A rustle in the tall grass', 'The ranger station is open', 'Dawn at the watering hole', 'Feathers on the trail', 'Something shiny in the mud']);
+  return { title, choices: [
+    { kind: 'trinket', id: t1.id, icon: t1.icon, title: t1.name, desc: `${TIER_WORD[t1.tier]} trinket: ${t1.desc}` },
+    { kind: 'gold', icon: '💰', title: `${g} gold`, desc: `Take the money (day ${run.day} × 4).`, g },
+    { kind: 'trinket', id: t2.id, icon: t2.icon, title: t2.name, desc: `${t2.unique ? 'Unique ' : ''}${TIER_WORD[t2.tier]} trinket: ${t2.desc}`, uniq: true },
+  ] };
 }
-function eventAllowed(run, kind) {
-  switch (kind) {
-    case 'revive': return run.lives < maxLives(run);
-    case 'egg': return shopRank(run) < 5 && run.day >= 2;
-    case 'shine': return run.day >= 3;
-    default: return true;
-  }
-}
-function buildChoice(run, kind, r) {
-  const rank = shopRank(run);
-  const pickMon = (tier) => r.pick(MONS.filter(x => x.tier === tier)).id;
-  switch (kind) {
-    case 'gold': { const g = 10 + 3 * run.day; return { kind, icon: '💰', title: `Found ${g} gold`, desc: `Someone dropped their wallet in the mud. +${g} gold now.`, g }; }
-    case 'wild': { const tier = Math.max(1, rank - r.int(2)); const id = pickMon(tier); return { kind, icon: '🌾', title: `A wild ${MON[id].name}`, desc: `A tier ${tier} ${MON[id].name} wants to join you (free).`, id, needsRoom: true }; }
-    case 'egg': { const id = pickMon(rank + 1); return { kind, icon: '🥚', title: 'Mystery egg', desc: `Hatches right away into a random tier ${rank + 1} animal, above your shop rank.`, id, needsRoom: true }; }
-    case 'rerolls': return { kind, icon: '🎲', title: 'Bag of dice', desc: '+4 free rerolls (kept until used).' };
-    case 'sale': return { kind, icon: '🏷️', title: 'Market day', desc: 'Every animal costs 5 gold less today.' };
-    case 'revive': return { kind, icon: '💖', title: 'Lucky horseshoe', desc: 'Get back 1 life.' };
-    case 'trinket': { const pool = giftPool(run, Math.max(1, rank - 1)); const t = r.pick(pool.length ? pool : TRINKETS.filter(x => x.tier === 1)); return { kind, icon: t.icon, title: t.name, desc: `${['', 'Common', 'Uncommon', 'Rare', 'Super Rare', 'Legendary', 'Mythical'][t.tier]} trinket: ${t.desc}`, id: t.id }; }
-    case 'feast': return { kind, icon: '🍖', title: 'Big feast', desc: 'Pick an animal: +30% to its Damage, Heal and Shield permanently.', needsTarget: true };
-    case 'shine': return { kind, icon: '✨', title: 'Mud bath', desc: 'Pick an animal that isn\'t shiny: it becomes shiny.', needsTarget: true, notShiny: true };
-    case 'gamble': return { kind, icon: '🪙', title: 'Coin toss', desc: 'Heads: +30 gold. Tails: lose 10 gold.' };
-  }
-  return { kind: 'gold', icon: '💰', title: '2 gold', desc: '+2 gold', g: 2 };
+export function makeComeback(run, r) {
+  const id = r.pick(MONS.filter(x => x.tier === 4)).id;
+  const ls = TRINKET.laststand;
+  const choices = [
+    { kind: 'egg', id, icon: '🥚', title: 'Mystery egg', desc: 'A random tier 4 animal, already level 2. You find out which when it hatches.', needsRoom: true },
+    { kind: 'pick4', icon: '🎁', title: 'Pick a trinket', desc: 'Choose 1 of 3 Super Rare (tier 4) trinkets.' },
+  ];
+  if (!run.trinkets.includes('laststand')) choices.push({ kind: 'trinket', id: 'laststand', icon: ls.icon, title: ls.name, desc: `Unique trinket: ${ls.desc.replace(' (Only from the comeback event.)', '')}` });
+  return { title: 'Last life: a second wind', comeback: true, choices };
 }
 export function validTarget(run, c, m) { return !!m && !(c.notShiny && m.shiny); }
 export function choiceBlocked(run, c) {
   if (c.needsTarget && !owned(run).some(o => validTarget(run, c, o.m))) return c.notShiny ? 'Needs a non-shiny animal' : 'Needs an animal';
-  if (c.needsRoom && !hasRoomFor(run, c.id)) return 'No room';
+  if (c.needsRoom && c.kind === 'egg' && !run.team.includes(null) && !run.bench.includes(null)) return 'No room';
+  if (c.needsRoom && c.kind !== 'egg' && !hasRoomFor(run, c.id)) return 'No room';
   return null;
 }
 export function ensurePassable(run) {
@@ -207,22 +209,13 @@ export function chooseEvent(run, idx, target) {
   switch (c.kind) {
     case 'trainer': applyTrainer(run, c.id, r); msg = `${TRAINER[c.id].name} joins you!`; break;
     case 'gold': run.gold += c.g; msg = `+${c.g} gold`; break;
-    case 'wild': case 'egg': { const res = addMon(run, rollInst(run, c.id, r)); msg = `${MON[c.id].name} joined!${res.merged ? ' It merged!' : ''}`; break; }
-    case 'rerolls': run.rerollBank += 4; msg = '+4 free rerolls'; break;
-    case 'sale': run.sale = true; msg = 'Market day: −5 gold on every animal'; break;
-    case 'revive': run.lives = Math.min(maxLives(run), run.lives + 1); msg = '+1 life'; break;
+    case 'egg': { const inst = rollInst(run, c.id, r); inst.lvl = 2; const res = addMon(run, inst); msg = `It hatched: ${MON[c.id].name}!${res.merged ? ' It merged!' : ''}`; cel(run, { k: 'hatch', id: c.id, lvl: res.merged || 2 }); break; }
+    case 'pick4': queueGift(run, 'comeback', 4); msg = 'Pick your trinket'; break;
     case 'trinket': gainTrinket(run, c.id); msg = `Got ${TRINKET[c.id].name}`; break;
-    case 'gamble': if (r() < 0.5) { run.gold += 30; msg = 'Heads! +30 gold'; } else { run.gold = Math.max(0, run.gold - 10); msg = 'Tails... −10 gold'; } break;
-    case 'feast': case 'shine': {
-      const o = target && slotsOf(run, target.zone)[target.i];
-      if (!o || !validTarget(run, c, o)) return { ok: false, msg: 'Pick an animal', needsTarget: true };
-      if (c.kind === 'feast') { o.perm.pdmg = rnd((o.perm.pdmg || 0) + 30); o.perm.pheal = rnd((o.perm.pheal || 0) + 30); o.perm.pshield = rnd((o.perm.pshield || 0) + 30); msg = `${MON[o.id].name} feasted: +30%`; }
-      else { o.shiny = true; msg = `${MON[o.id].name} is shiny now!`; cel(run, { k: 'shiny', id: o.id }); }
-      break;
-    }
   }
   save(run, r);
-  run.event = null; run.phase = 'shop';
+  run.event = (run.eventQueue || []).shift() || null;
+  run.phase = run.event ? 'event' : 'shop';
   return { ok: true, msg };
 }
 
@@ -259,6 +252,7 @@ function onLevelUp(run, m, from) {
   if (m.lvl >= 3 && from < 3 && run.trinkets.includes('elixir')) { useUp(run, 'elixir'); m.lvl++; }
   for (const o of owned(run)) if (o.m.id === 'tadpole' && isEvo(o.m) && o.m !== m) { addPerm(run, o.m, 'dmg', 50); addPerm(run, o.m, 'heal', 50); }
   cel(run, { k: 'merge', id: m.id, lvl: m.lvl });
+  queueGift(run, 'merge', MON[m.id].tier); // every merge (and every Duckling level): pick 1 of 3 trinkets of its tier
   checkEvos(run);
 }
 // Adds an animal (shop or event). 3 level-1 copies → level 2 (2 with Sun Lamp for Grass); two level 2s → level 3 (cap).
@@ -310,7 +304,7 @@ export function checkEvos(run) {
 
 // ---------------------------------------------------------------- trinkets and gifts
 export function giftPool(run, tier) {
-  return TRINKETS.filter(t => t.tier === tier && !(t.unique && run.trinkets.includes(t.id)));
+  return TRINKETS.filter(t => t.tier === tier && !t.special && !(t.unique && run.trinkets.includes(t.id)));
 }
 // gain a trinket (any source outside battle): fires "when you gain a trinket" abilities
 function trinketArrives(run, id) { // effects that happen once, when a trinket arrives
@@ -357,7 +351,7 @@ function randomTrinket(run, r, tier) {
   for (let t = tier; t >= 1; t--) { const p = giftPool(run, t); if (p.length) return r.pick(p).id; }
   return r.pick(JUNK);
 }
-export function queueGift(run, why) { run.giftQueue.push({ kind: 'gift', why, options: null }); }
+export function queueGift(run, why, tier) { run.giftQueue.push({ kind: 'gift', why, tier: tier || null, options: null }); }
 // fills the first queued gift lazily (uses the run's saved RNG once)
 export function currentGift(run) {
   const q = run.giftQueue && run.giftQueue[0];
@@ -365,7 +359,7 @@ export function currentGift(run) {
   if (q.kind === 'gift' && !q.options) {
     const r = rngOf(run);
     const b = bonusOf(run);
-    let tier = 1 + r.weighted(GIFT_WEIGHTS[shopRank(run)]);
+    let tier = q.tier || shopRank(run);
     if (b.mapNext) { tier = Math.min(6, tier + 1); useUp(run, 'oldmap'); }
     const n = RULES.giftOptions + (hasTrainer(run, 'gambler') ? 1 : 0);
     let pool = r.shuffle(giftPool(run, tier));
@@ -517,6 +511,7 @@ export function finishBattle(run, res, opp) {
     if (b.winGold) { run.gold += b.winGold; sum.gold += b.winGold; }
   } else {
     run.losses++; run.lives--;
+    if (run.losses === 4 && run.lives > 0) run.comebackDue = true;
     for (let i = 0; i < 6; i++) {
       const m = run.team[i];
       if (m && m.id === 'baboon') for (const p of adjacent(i)) { const o = run.team[p]; if (o && VICTORY[o.id] && (o.id !== 'leveret' || isEvo(o))) for (let k = 0; k < m.lvl; k++) VICTORY[o.id](o, runCtx(run)); }
@@ -528,7 +523,6 @@ export function finishBattle(run, res, opp) {
   }
   if (b.interest) { const g = Math.floor(run.gold / 10) * b.interest; run.gold += g; sum.gold += g; }
   checkEvos(run);
-  queueGift(run, won ? 'win' : 'loss');
   run.history.push({ day: run.day, won, opp: opp ? opp.name : '?', t: Math.round(res.t * 10) / 10, power: runPower(run) });
   if (run.wins >= RULES.winsToChampion) { run.phase = 'over'; run.result = 'champion'; }
   else if (run.lives <= 0) { run.phase = 'over'; run.result = 'out'; }

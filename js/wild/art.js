@@ -1,7 +1,7 @@
 // Wildlands pixel art: every animal is a 20×20 sprite built from simple shapes (an archetype + parameters),
 // then auto-outlined and shaded (light from above). Few pixels, strong silhouettes. Facing right (the front).
 // spritePixels() is pure (used by tools to export a contact sheet); monImg() renders an <img> in the browser.
-import { MON } from './data.js?v=0.8.0';
+import { MON } from './data.js?v=0.8.1';
 
 const N = 20;
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

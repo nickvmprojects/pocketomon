@@ -2,8 +2,8 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, lvGrant, trinketBonus } from './data.js?v=0.8.0';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.0';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, lvGrant, trinketBonus } from './data.js?v=0.8.1';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.1';
 import { makeRng } from '../rng.js?v=0.7.7';
 
 const DT = 0.1, TPS = 10;
@@ -310,6 +310,7 @@ export function simulate(teamA, teamB, opts = {}) {
     let hp = team.maxHp + (s.B.hp || 0);
     s.par = team.par || 0;
     for (const u of s.units) if (u && u.id === 'wombat') hp += (50 * u.lvl * (u.shiny ? 1.25 : 1) + (u.perm.hpb || 0)) * oMul(u);
+    hp *= 1 + (s.B.hpP || 0) / 100;
     s.maxHp = Math.round(hp); s.hp = s.maxHp;
   }
   if (opts.preview) return S.map(s => ({ maxHp: s.maxHp, units: s.units.map(u => u && {
