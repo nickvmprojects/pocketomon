@@ -1,7 +1,7 @@
 // Wildlands Lab: run many simulated games and see what wins. Bots play in background workers against the same
 // opponent library the game uses; the report lists builds, animals, trinkets and kill times. Last report is saved.
-import { MON, TRINKET, RANKS, VERSION } from './data.js?v=0.8.4';
-import { monImg } from './art.js?v=0.8.4';
+import { MON, TRINKET, RANKS, VERSION } from './data.js?v=0.8.5';
+import { monImg } from './art.js?v=0.8.5';
 
 const KEY = 'pocketomon.lab.v1';
 const BOTS = { casual: 'Casual', tryhard: 'Tryhard', smart: 'Smart (evolved)' };
@@ -61,7 +61,7 @@ function startJob() {
   st.job = job;
   for (let w = 0; w < k; w++) {
     const seeds = []; for (let i = w; i < n; i += k) seeds.push(base + i * 13 + 1);
-    const wk = new Worker(new URL('./labworker.js?v=0.8.4', import.meta.url), { type: 'module' });
+    const wk = new Worker(new URL('./labworker.js?v=0.8.5', import.meta.url), { type: 'module' });
     wk.onmessage = (e) => {
       const m = e.data;
       if (m.run) { job.runs.push(m.run); job.done++; }

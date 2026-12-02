@@ -1,7 +1,7 @@
 // Wildlands: abilities shared by the shop (run.js) and the battle engine (battle.js).
 // "x" is anything animal-like: a battle unit or a run instance. Both have id, lvl, perm, shiny, evo.
 // ctx gives: team (6 slots of x|null), addPerm(x, key, v), levelUp(x, n), trinkets(tier, n), fx(obj), livesLost.
-import { MON } from './data.js?v=0.8.4';
+import { MON } from './data.js?v=0.8.5';
 
 export const isEvo = (x) => !!(x && x.evo && MON[x.id].evo);
 export const typesOf = (x) => {

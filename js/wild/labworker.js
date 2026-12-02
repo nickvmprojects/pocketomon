@@ -1,12 +1,12 @@
 // Wildlands Lab worker: plays whole simulated runs off the main thread and reports one summary per run.
 // Opponents come from the same library and pickOpponent the real game uses (normal or ranked at a chosen rank).
 import { makeRng } from '../rng.js?v=0.7.7';
-import * as R from './run.js?v=0.8.4';
-import { simulate } from './battle.js?v=0.8.4';
-import { makeProfile, botDay } from './bot.js?v=0.8.4';
-import { daySmart, buildTags } from './brain.js?v=0.8.4';
-import { LIBRARY } from './snapdata.js?v=0.8.4';
-import { GENOMES } from './genomes.js?v=0.8.4';
+import * as R from './run.js?v=0.8.5';
+import { simulate } from './battle.js?v=0.8.5';
+import { makeProfile, botDay } from './bot.js?v=0.8.5';
+import { daySmart, buildTags } from './brain.js?v=0.8.5';
+import { LIBRARY } from './snapdata.js?v=0.8.5';
+import { GENOMES } from './genomes.js?v=0.8.5';
 
 const pool = (d) => { while (d > 1 && !LIBRARY[d]) d--; return LIBRARY[d] || []; };
 let stop = false;

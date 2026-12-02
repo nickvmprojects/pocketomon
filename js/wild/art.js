@@ -1,7 +1,7 @@
 // Wildlands pixel art: every animal is a 20×20 sprite built from simple shapes (an archetype + parameters),
 // then auto-outlined and shaded (light from above). Few pixels, strong silhouettes. Facing right (the front).
 // spritePixels() is pure (used by tools to export a contact sheet); monImg() renders an <img> in the browser.
-import { MON } from './data.js?v=0.8.4';
+import { MON } from './data.js?v=0.8.5';
 
 const N = 20;
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -82,7 +82,25 @@ export const ART = {
   vulture: { k: 'bird', bw: 4.8, bh: 3.8, hr: 2.3, beak: 'hook', tail: 'short', legs: 'short', bald: 1, ruff: 1, p: P('#3a3230', '#2a2422', '#5a4e4a', '#e8b8a0', '#e8d0b0') },
 };
 
+// The Legendary Egg: a cream egg with gold and violet speckles, lit from the top left, with a dark outline.
+function eggPixels() {
+  const px = new Array(N * N).fill(null), cx = 9.5, cy = 11, rx = 6.2, ry = 7.6;
+  const inside = (x, y) => { const dy = (y - cy) / ry, w = rx * (1 - 0.18 * dy); return ((x - cx) / w) ** 2 + dy * dy <= 1; };
+  const spots = [[7, 8, 1], [12, 10, 2], [9, 14, 1], [12, 15, 2], [6, 12, 2], [10, 6, 1], [13, 13, 1]];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!inside(x, y)) { if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) px[y * N + x] = [24, 18, 14]; continue; }
+    const light = (cx - 2 - x) * 0.05 + (cy - 4 - y) * 0.05;
+    let c = [236, 222, 186].map(v => Math.max(0, Math.min(255, Math.round(v * (1 + light)))));
+    const sp = spots.find(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 0);
+    const sp2 = spots.find(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) === 1 && (sx + sy) % 2 === 0);
+    if (sp || sp2) c = (sp || sp2)[2] === 1 ? [232, 176, 48] : [150, 96, 210];
+    if ((x - (cx - 2.5)) ** 2 + (y - (cy - 4)) ** 2 < 1.6) c = [255, 250, 232];
+    px[y * N + x] = c;
+  }
+  return { n: N, px };
+}
 export function spritePixels(id, evo) {
+  if (id === 'legegg') return eggPixels();
   const spec = (evo && ART[id + '_evo']) || ART[id] || ART.wombat;
   const g = new Array(N * N).fill(null);
   const set = (x, y, r) => { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < N && y < N) g[y * N + x] = r; };

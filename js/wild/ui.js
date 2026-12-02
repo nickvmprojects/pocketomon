@@ -1,15 +1,15 @@
 // Pocketomon · Wildlands UI (region 2). Same app conventions as the Rift: taps only select, moving/buying/selling
 // is drag-only (plus the Buy/Sell buttons in the details sheet). Separate saves, rank and opponents.
-import * as D from './data.js?v=0.8.4';
-import * as R from './run.js?v=0.8.4';
-import { simulate, previewTeam } from './battle.js?v=0.8.4';
-import { monImg } from './art.js?v=0.8.4';
-import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.4';
-import { LIBRARY } from './snapdata.js?v=0.8.4';
+import * as D from './data.js?v=0.8.5';
+import * as R from './run.js?v=0.8.5';
+import { simulate, previewTeam } from './battle.js?v=0.8.5';
+import { monImg } from './art.js?v=0.8.5';
+import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.5';
+import { LIBRARY } from './snapdata.js?v=0.8.5';
 import { IC } from '../icons.js?v=0.7.7';
 import { sfx, unlock as unlockAudio, setMuted } from '../sfx.js?v=0.7.7';
-import { FxLayer } from '../fx.js?v=0.8.4';
-import { renderLab } from './lab.js?v=0.8.4';
+import { FxLayer } from '../fx.js?v=0.8.5';
+import { renderLab } from './lab.js?v=0.8.5';
 
 const { MON, TYPES, RULES, TRINKET } = D;
 const $app = document.getElementById('app'), $modal = document.getElementById('modal'), $toast = document.getElementById('toast');
@@ -35,10 +35,10 @@ function toast(msg) { if (!msg) return; $toast.textContent = msg; $toast.classLi
 
 // ---------------------------------------------------------------- discovery (Wilddex)
 const caught = new Set(prof.caught), spotted = new Set(prof.spotted);
-function spot(ids) { let n = 0; for (const id of ids) if (id && MON[id] && !spotted.has(id)) { spotted.add(id); n++; } if (n) { prof.spotted = [...spotted]; saveProf(); } }
+function spot(ids) { let n = 0; for (const id of ids) if (id && MON[id] && id !== 'legegg' && !spotted.has(id)) { spotted.add(id); n++; } if (n) { prof.spotted = [...spotted]; saveProf(); } }
 function discover() {
   if (!run || !run.team) return;
-  const ids = [...run.team, ...run.bench].filter(Boolean).map(m => m.id);
+  const ids = [...run.team, ...run.bench].filter(Boolean).map(m => m.id).filter(id => id !== 'legegg');
   spot(ids); if (run.shop) spot(run.shop.filter(o => o && o.mon).map(o => o.mon.id));
   let n = 0; for (const id of ids) if (!caught.has(id)) { caught.add(id); n++; }
   if (n) { prof.caught = [...caught]; saveProf(); }
@@ -96,7 +96,7 @@ function card(m, o = {}) {
   return `<div class="card wcard t${def.tier} ${o.sel ? 'sel' : ''} ${o.target ? 'target' : ''} ${o.small ? 'small' : ''} ${unknown ? 'unknown' : ''} ${m.lvl >= 2 && !shop ? 'lv' + Math.min(3, m.lvl) : ''} ${m.shiny ? 'shiny' : ''}" data-z="${o.zone}" data-i="${o.i}" style="${typeStyle(m)}">
     <div class="art">${monImg(m)}</div>
     <div class="c-top"><span class="tierpill t${def.tier}">T${def.tier}</span>${lv}<span class="tchips">${typeChips(m)}</span></div>
-    ${m.shiny && !dex ? '<i class="shinymark">✦</i>' : ''}${isEvo(m) ? '<i class="evomark">EVO</i>' : ''}${o.locked ? `<div class="lock">${IC.lock}</div>` : ''}
+    ${m.shiny && !dex ? '<i class="shinymark">✦</i>' : ''}${isEvo(m) ? '<i class="evomark">EVO</i>' : ''}${m.id === 'legegg' && m.hatch ? `<i class="hatchpeek" title="Hatches into ${esc(MON[m.hatch].name)}">${monImg(m.hatch)}</i>` : ''}${o.locked ? `<div class="lock">${IC.lock}</div>` : ''}
     ${o.own ? `<div class="own ${o.own.startsWith('MERGE') ? 'merge' : ''}">${o.own}</div>` : ''}
     ${o.small || dex ? '' : statBadges(m, e)}
     <div class="nm"><span class="nmt">${unknown && !spotted.has(m.id) ? '???' : esc(nameOf(m))}</span>${shop ? `<span class="price ${run && run.gold < o.price ? 'no' : ''}">${o.price}</span>` : ''}</div></div>`;
@@ -116,6 +116,7 @@ function permLines(m) {
   return out.length ? `<div class="srcs"><span class="b1">💪 Earned: ${out.join(' · ')}</span></div>` : '';
 }
 function mergeNote(m) {
+  if (m.id === 'legegg') return 'Eggs don\'t merge. Keep it on your team or bench until it hatches.';
   if (m.id === 'duckling') return `Merge with another level ${m.lvl} Duckling → level ${m.lvl + 1} (+1 Multicast). No cap.`;
   const need = R.copiesNeeded(run, m);
   if (m.lvl === 1) return `Merge ${need} copies → level 2 (numbers ×2).`;
@@ -142,6 +143,7 @@ function detail(m, ctx) {
   }
   const unknown = ctx.zone === 'dex' && !caught.has(m.id);
   const ep = evoProgress(m);
+  const eggBlock = m.id === 'legegg' && m.hatch ? `<div class="note good eggnote"><span class="lab-mon">${monImg(m.hatch)}</span> Hatches into <b>${esc(MON[m.hatch].name)}</b> (tier 5)${m.hatchDay && run ? (m.hatchDay - run.day > 0 ? ` at the start of day ${m.hatchDay}, in ${m.hatchDay - run.day} day${m.hatchDay - run.day > 1 ? 's' : ''}` : ' tomorrow') : ''}.</div>` : '';
   const shinyBlock = `<div class="trigline shinyl ${m.shiny ? '' : 'dimmed'}"><i>✦</i><span>${m.shiny ? '<b>Shiny</b>' : 'If shiny'}: ${esc(D.shinyText(def))}</span></div>`;
   // one pane per preview: now, the next levels, and the evolved form; tabs switch panes (action "pv")
   const pane = (pm, pe, pv) => {
@@ -161,7 +163,7 @@ function detail(m, ctx) {
   };
   const prevE = (pm) => ({ ...baseOf(pm), multi: (def.cast.multi || 1) + (def.lvlMulti ? (pm.lvl || 1) - 1 : 0) });
   const tabs = [[ctx.zone === 'dex' ? 'Lv 1' : 'Now', m, e]];
-  const top = m.id === 'duckling' ? lvl + 2 : 3;
+  const top = m.id === 'duckling' ? lvl + 2 : m.id === 'legegg' ? 0 : 3;
   for (let L = lvl + 1; L <= top; L++) { const pm = { ...m, lvl: L, perm: {} }; tabs.push([`Lv ${L}`, pm, prevE(pm)]); }
   if (def.evo && !isEvo(m)) { const pm = { ...m, evo: true, perm: {}, lvl: def.evo.when === 'lvl3' ? Math.max(lvl, 3) : lvl }; tabs.push(['Evo 🧬', pm, prevE(pm)]); }
   const tabRow = tabs.length > 1 && !unknown && ctx.zone !== 'battle' ? `<div class="pvtabs">${tabs.map(([t], k) => `<button class="${k ? '' : 'sel'}" data-act="pv" data-pv="${k}">${t}</button>`).join('')}</div>` : '';
@@ -169,7 +171,7 @@ function detail(m, ctx) {
   return `<div class="detail wdetail ${m.shiny ? 'isshiny' : ''} ${ctx.sheet ? 'sheet' : ''} ${ctx.zone === 'shop' ? 'top' : ''} ${unknown ? 'unknown' : ''}" style="${typeStyle(m)}">
     ${ctx.sheet ? `<button class="sheetx icon" data-act="${ctx.zone === 'battle' ? 'bclose' : 'deselect'}">${IC.close}</button>` : ''}
     ${tabRow}${panes}
-    ${shinyBlock}
+    ${eggBlock}${m.id === 'legegg' ? '' : shinyBlock}
     ${ctx.zone !== 'dex' ? permLines(m) : ''}
     <div class="flavor">${esc(def.flavor || '')}</div>${note}
     ${btns ? `<div class="btns">${btns}</div>` : ''}</div>`;
@@ -411,9 +413,9 @@ function helpHtml() {
   <p>Each <b>day</b>: pick 1 of 3 <b>events</b> (the very first one is your <b>trainer</b>), shop for animals, then fight <b>one 30 second battle</b> against another trainer's team from the same day. Events happen on day 1 (your trainer) and then every 4 days. Win ${RULES.winsToChampion} battles to become Champion; lose all your lives and the run ends.</p>
   <p><b>The grid</b>: your team is 3 columns × 2 rows. The <b>right column is the front</b> and faces the enemy. "In front" is the slot to the right, "behind" the slot to the left, "above/below" the other row. "Adjacent" means left, right, above or below. The <b>top middle</b> slot is special for some trinkets.</p>
   <p><b>Battles</b> are automatic. Each animal casts when its cooldown fills: Damage hits the enemy team's shared HP, Heal and Shield help yours. <b>Burn</b> deals its stacks every 0.5s and fades by 1. <b>Poison</b> deals its stacks every second and never fades. Shield blocks everything first, including Burn and Poison. After 30s, <b>sudden death</b> drains both teams. Ties go to you.</p>
-  <p><b>Merging</b>: 3 copies → level 2, two level 2s → level 3. Every level adds +100% to its numbers (×2, ×3), and <b>every merge gives a trinket</b>: pick 1 of 3 of that animal's tier. The Duckling only needs 2 copies, then every copy adds a level (and a trinket), forever. The Mantis Shrimp levels up on every win.</p>
-  <p><b>Events</b> (days 5, 9, 13...): a trinket (tier 2, then 3, 4, 5), gold (day × 4), or a unique trinket one tier higher. Lose 4 times and a <b>comeback</b> event appears: a mystery level 2 tier 4 animal, 1 of 3 tier 4 trinkets, or Last Stand (+25% team HP).</p>
-  <p><b>Evolution</b>: a few animals evolve when they meet a goal (reach level 3, collect trinkets, get knocked out...). They keep their level and stats and gain a new ability.</p>
+  <p><b>Merging</b>: 3 copies → level 2, two level 2s → level 3. Every level adds +100% to its numbers (×2, ×3). Merging gives a trinket of that animal's tier (pick 1 of 3), but <b>one action never gives more than one</b>, even if it sets off a chain of merges. The <b>Duckling</b> merges with a copy of its own level (1+1 → 2, 2+2 → 3, no cap) and gains +1 Multicast per level instead of bigger numbers; Rhinoceros and Firefly also gain Multicast instead of numbers. Selling gives back half of what the animal's level is worth.</p>
+  <p><b>Events</b>: day 5 brings one of three special events (a shiny Polish, a Legendary Egg that hatches into a tier 5 animal two days later, or an Old Trainer), each with a unique trinket or 20 gold. Days 9, 13, 17... offer a mystery top-tier animal, a trinket pick, or gold. Lose 4 times and a <b>comeback</b> event appears: a mystery level 2 tier 4 animal, 1 of 3 tier 4 trinkets, or Last Stand (+25% team HP).</p>
+  <p><b>Evolution</b>: a few animals evolve when they meet a goal (reach level 3, collect trinkets, get knocked out...). They keep their level and stats and gain a new ability. Goals met during a battle evolve them right there, mid-fight.</p>
   <p><b>Shiny</b> animals (3% of offers) are special: +25% numbers, 1s faster, or a unique twist. It says which in their details.</p>
   <p><b>Knock Out</b>: some animals knock out allies or enemies. Knocked out animals stop casting for the rest of the battle unless something revives them.</p>
   <p><b>Tap</b> any card for details (tap another to switch, ✕ or empty space to close). <b>Drag</b> shop cards onto your team or bench to buy, drag your animals to swap them, or onto the bottom bar to sell.</p>
@@ -672,7 +674,7 @@ function bSide(snap, side, title) {
   const hp = `<div class="hpwrap" id="hp${side}"><div class="hpbar"><div class="hpghost"></div><div class="hpfill"></div><div class="shfill"></div><div class="hpticks"></div></div></div>`;
   const chips = `<div class="schips" id="sc${side}"></div>`;
   const grid = `<div class="brow wrow">${[0, 1, 2, 3, 4, 5].map(i => { const m = snap.team[i]; return m ? `<div class="bmon wbm ${i % 3 === 2 ? 'front' : ''} ${m.shiny ? 'shiny' : ''}" id="bm${side}${i}" data-bs="${side}" data-bp="${i}" style="${typeStyle(m)}">
-    <div class="art">${monImg(m)}</div><i class="fov"></i><span class="lvtag l${Math.min(3, m.lvl)}">${stars(m.lvl)}</span><span class="dm num"></span><div class="cd"><div></div></div></div>` : '<div class="bmon wbm none"></div>'; }).join('')}</div>`;
+    <div class="art">${monImg(m)}</div><i class="fov"></i><div class="efx" id="ef${side}${i}"></div><span class="lvtag l${Math.min(3, m.lvl)}">${stars(m.lvl)}</span><span class="dm num"></span><div class="cd"><div></div></div></div>` : '<div class="bmon wbm none"></div>'; }).join('')}</div>`;
   return `<div class="bside ${side ? 'opp' : 'me'}">${side ? head + hp + chips + grid : grid + chips + hp + head}</div>`;
 }
 function vsRow(snap) { return `<div class="vs-row">${snap.team.map(m => m ? `<div class="vs-m" style="${typeStyle(m)}">${monImg(m)}</div>` : '<div class="vs-m none"></div>').join('')}</div>`; }
@@ -733,9 +735,18 @@ function skipBattle() {
 function battleRefs() { // DOM lookups once per battle
   const b = ui.battle; if (b.refs) return b.refs;
   const side = (s) => { const w = $('hp' + s); return { w, fill: w.querySelector('.hpfill'), ghost: w.querySelector('.hpghost'), sh: w.querySelector('.shfill'), bar: w.querySelector('.hpbar'), hn: $('hn' + s), sc: $('sc' + s), pot: $('pot' + s),
-    u: [0, 1, 2, 3, 4, 5].map(i => { const el = $(`bm${s}${i}`); return el ? { el, cd: el.querySelector('.cd div'), lt: el.querySelector('.lvtag'), dm: el.querySelector('.dm'), fov: el.querySelector('.fov') } : null; }) }; };
+    u: [0, 1, 2, 3, 4, 5].map(i => { const el = $(`bm${s}${i}`); return el ? { el, cd: el.querySelector('.cd div'), lt: el.querySelector('.lvtag'), dm: el.querySelector('.dm'), fov: el.querySelector('.fov'), ef: el.querySelector('.efx') } : null; }) }; };
   b.refs = { tm: $('timer'), s: [side(0), side(1)], last: {} };
   return b.refs;
+}
+// stat chips on a battle card: what one cast puts out (only the stats it has), plus Multicast
+function efxHtml(str) {
+  if (!str) return '';
+  const [d, h, sh, b, p, m] = str.split('|').map(Number), out = [];
+  const k = (v) => (v >= 10000 ? Math.round(v / 1000) + 'k' : v >= 1000 ? (v / 1000).toFixed(1) + 'k' : String(v));
+  if (d > 0) out.push(`<i class="ec d">⚔${k(d)}</i>`); if (h > 0) out.push(`<i class="ec h">💚${k(h)}</i>`); if (sh > 0) out.push(`<i class="ec s">🛡${k(sh)}</i>`);
+  if (b > 0) out.push(`<i class="ec b">🔥${k(b)}</i>`); if (p > 0) out.push(`<i class="ec p">☠${k(p)}</i>`); if (m > 1) out.push(`<i class="ec m">×${m}</i>`);
+  return out.join('');
 }
 function setW(el, key, v, last) { if (last[key] !== v) { last[key] = v; el.style.width = v; } }
 function setT(el, key, v, last, html) { if (last[key] !== v) { last[key] = v; if (html) el.innerHTML = v; else el.textContent = v; } }
@@ -761,6 +772,7 @@ function applyState(f) {
       setW(u.cd, `cd${s}${i}`, Math.round(c * 100) + '%', L);
       setC(u.el, `rd${s}${i}`, 'ready', c > 0.85, L); setC(u.el, `ko${s}${i}`, 'kod', !!st.ko[i], L);
       if (u.lt) setT(u.lt, `lt${s}${i}`, stars(st.lv[i]), L);
+      if (u.ef && st.ef && L[`ef${s}${i}`] !== st.ef[i]) { const old = L[`ef${s}${i}`]; L[`ef${s}${i}`] = st.ef[i]; u.ef.innerHTML = efxHtml(st.ef[i]); if (old && old.split('|')[5] !== st.ef[i].split('|')[5]) anim(u.ef, [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], 300); }
       const dmv = st.dm[i];
       if (dmv !== b.lastDm[s][i]) { b.lastDm[s][i] = dmv; if (u.dm) { u.dm.textContent = dmv > 0 ? dmv : ''; anim(u.dm, [{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(1)' }], 250); } }
     });
@@ -799,6 +811,8 @@ function floatNum(x, y, text, cls, size = 16) {
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.fontSize = Math.round(size) + 'px';
   $('fxlayer').appendChild(el); b.live++; setTimeout(() => { el.remove(); b.live--; }, 950);
 }
+// run fn after ms, only if that battle is still on screen
+function later(b, ms, fn) { if (!ms) return fn(); setTimeout(() => { if (ui.battle === b && document.getElementById('stage')) fn(); }, ms / Math.max(1, b.speed || 1)); }
 function lunge(el, side) { if (!el) return; const d = side === 0 ? -9 : 9; anim(el, [{ transform: 'none' }, { transform: `translateY(${d}px) scale(1.07)`, offset: 0.3 }, { transform: 'none' }], 260); flashOv(el, '#fff', 0.4, 260); }
 function pulse(el, cls) {
   if (!el) return;
@@ -831,24 +845,41 @@ function handleEvents(evs) {
   }
   const potEl = $('pot0');
   let healS = [0, 0], shS = [0, 0];
+  // Multicast: all repetitions of one cast arrive in the same step. Group them so each repetition can be shown:
+  // up to 3 get their own lunge and number (0.12s apart); more than 3 get 3 quick light lunges and one "×N" number.
+  const casts = new Map();
+  for (const e of evs) if (e.k === 'cast') { const key = e.s * 10 + e.pos, g = casts.get(key); if (g) g.n++; else casts.set(key, { e, n: 1 }); }
+  for (const { e, n: reps } of casts.values()) {
+    const el = $(`bm${e.s}${e.pos}`); if (!el) continue;
+    const snap = e.s === 0 ? b.me : b.opp, col = colOfM(snap, e.pos);
+    let n = 0; if (!e.start) for (let k = 0; k < reps; k++) n = bumpChain(e.s);
+    sfx.cast(TYPES[typesOf(snap.team[e.pos])[0]].voice, n);
+    const [x1, y1] = rel(el, 0.5, e.s === 0 ? 0.15 : 0.85), amt = hits[e.s][e.pos];
+    if (amt) delete hits[e.s][e.pos];
+    const [x2, y2] = hpPoint(1 - e.s, 10), max = b.frame.s[1 - e.s].max;
+    const one = (k, part, light, tag) => later(b, k, () => {
+      if (light) anim(el, [{ transform: 'none' }, { transform: `translateY(${e.s === 0 ? -5 : 5}px)`, offset: 0.4 }, { transform: 'none' }], 140); else lunge(el, e.s);
+      if (!part) { fx.ring(...rel(el), col, 8, 40, 0.45); return; }
+      const size = part / max;
+      fx.beam(x1, y1, x2, y2, col, 2 + Math.min(4, size * 40)); if (!light) fx.sparks(x2, y2, col, 6 + Math.min(18, Math.round(size * 160)), 120 + size * 900);
+      if (tag !== null) floatNum(x2 + (k ? (k % 2 ? 14 : -14) : 0), y2 + (e.s === 0 ? 26 : -26), `-${fmt(tag || part)}${reps > 1 && (light || ui.lowfx) ? ` ×${reps}` : ''}`, 'dmg hit ' + (e.s === 0 ? 'mine' : 'theirs'), 15 + Math.min(26, Math.sqrt(tag || part) / Math.sqrt(max) * 70));
+      sfx.hit(Math.min(1, size * 6));
+    });
+    if (reps <= 1 || ui.lowfx) one(0, amt, false, amt || 0);
+    else if (reps <= 3) for (let k = 0; k < reps; k++) one(k * 120, amt ? amt / reps : 0, false, amt ? amt / reps : 0);
+    else for (let k = 0; k < 3; k++) one(k * 60, amt ? amt / reps : 0, true, k === 2 ? amt : null);
+    if (reps > 1) floatNum(x1, y1 - 14, `×${reps}`, 'tag multi', 13);
+    if (amt) {
+      const size = amt / max;
+      if (size > 0.05) shake(3 + Math.min(10, size * 50), size > 0.1 ? 70 : 0);
+      if (size > 0.14) fx.flash(col, 0.25, 0.22);
+      pulse($('hp' + (1 - e.s)), 'hit'); pulse($('pot' + e.s), 'potbump');
+    }
+    if (e.trig) floatNum(x1, y1 - 26, 'REACT', 'tag', 11);
+  }
   for (const e of evs) {
-    if (e.k === 'cast') {
-      const el = $(`bm${e.s}${e.pos}`); if (!el) continue;
-      const snap = e.s === 0 ? b.me : b.opp, col = colOfM(snap, e.pos), n = e.start ? 0 : bumpChain(e.s);
-      lunge(el, e.s); sfx.cast(TYPES[typesOf(snap.team[e.pos])[0]].voice, n);
-      const [x1, y1] = rel(el, 0.5, e.s === 0 ? 0.15 : 0.85), amt = hits[e.s][e.pos];
-      if (amt) {
-        delete hits[e.s][e.pos];
-        const [x2, y2] = hpPoint(1 - e.s, 10), size = amt / b.frame.s[1 - e.s].max;
-        fx.beam(x1, y1, x2, y2, col, 2 + Math.min(4, size * 40)); fx.sparks(x2, y2, col, 6 + Math.min(18, Math.round(size * 160)), 120 + size * 900);
-        floatNum(x2, y2 + (e.s === 0 ? 26 : -26), `-${fmt(amt)}`, 'dmg hit ' + (e.s === 0 ? 'mine' : 'theirs'), 15 + Math.min(26, Math.sqrt(size) * 70));
-        sfx.hit(Math.min(1, size * 6));
-        if (size > 0.05) shake(3 + Math.min(10, size * 50), size > 0.1 ? 70 : 0);
-        if (size > 0.14) fx.flash(col, 0.25, 0.22);
-        pulse($('hp' + (1 - e.s)), 'hit'); pulse($('pot' + e.s), 'potbump');
-      } else fx.ring(...rel(el), col, 8, 40, 0.45);
-      if (e.trig) floatNum(x1, y1 - 12, 'REACT', 'tag', 11);
-    } else if (e.k === 'trig') {
+    if (e.k === 'cast') continue;
+if (e.k === 'trig') {
       const el = $(`bm${e.s}${e.pos}`); if (!el) continue;
       const n = bumpChain(e.s); pulse(el, 'trig'); sfx.trig(n);
       const [x, y] = rel(el);
@@ -861,6 +892,10 @@ function handleEvents(evs) {
     else if (e.k === 'lvl') { const el = $(`bm${e.s}${e.pos}`); if (el) { fx.ring(...rel(el), '#ffcc3d', 6, 54, 0.6, 3); floatNum(...rel(el, 0.5, 0.2), `LV ${e.lvl}`, 'tag', 13); } }
     else if (e.k === 'charge') { const el = $(`bm${e.s}${e.pos}`); if (el) fx.ring(...rel(el), '#8fd8ff', 6, 34, 0.35); }
     else if (e.k === 'trinket') { const t = TRINKET[e.id]; const el = $('hn' + e.s); if (el && t) { floatNum(...rel(el, 0.5, 1.5), t.icon + ' +1', 'tag', 16); sfx.gift(); } }
+    else if (e.k === 'evo') {
+      const el = $(`bm${e.s}${e.pos}`), snap = e.s === 0 ? b.me : b.opp, m = snap.team[e.pos];
+      if (el && m) { const a = el.querySelector('.art'); if (a) a.innerHTML = monImg({ ...m, evo: true }); const [x, y] = rel(el); fx.ring(x, y, '#7dff9a', 6, 60, 0.7, 3); fx.sparks(x, y, '#7dff9a', 16, 200); floatNum(x, y - 10, '🧬 EVOLVED!', 'tag evo', 14); flashOv(el, '#7dff9a', 0.6, 500); sfx.gift(); }
+    }
     else if (e.k === 'off') { const el = $(`bm${e.s}${e.pos}`); if (el) { pulse(el, 'slept'); floatNum(...rel(el, 0.5, 0.3), 'OFF', 'tag', 12); } }
     else if (e.k === 'sudden' && !b.sdShown) { b.sdShown = true; banner('SUDDEN DEATH', 'red'); sfx.sudden(); $('riftband').classList.add('sd'); }
   }
@@ -899,7 +934,7 @@ function reportHtml() {
   const score = (x) => x.dmg + x.sup * 0.8, rows = rep[t].map((x, i) => ({ x, i })).filter(o => o.x);
   const mvp = rows.reduce((a, o) => (!a || score(o.x) > score(a.x) ? o : a), null), snap = t === 0 ? b.me : b.opp;
   return `<div class="report" id="rep"><div class="rtabs"><button class="${t === 0 ? 'sel' : ''}" data-act="rtab" data-t="0">You</button><button class="${t === 1 ? 'sel' : ''}" data-act="rtab" data-t="1">Opponent</button></div>
-    ${rows.map(({ x, i }) => { const m = snap.team[i]; return `<div class="rrow ${mvp && mvp.i === i ? 'mvp' : ''}" style="${typeStyle(m)}"><div class="rart wart">${monImg(m)}</div><div class="rmid"><div class="rname">${esc(nameOf(m))}${mvp && mvp.i === i ? ' <span class="mvptag">MVP</span>' : ''}</div>
+    ${rows.map(({ x, i }) => { const m = snap.team[i]; return `<div class="rrow ${mvp && mvp.i === i ? 'mvp' : ''}" style="${typeStyle(m)}"><div class="rart wart">${monImg(m)}</div><div class="rmid"><div class="rname">${esc(nameOf(m))}${mvp && mvp.i === i ? ' <span class="mvptag">MVP</span>' : ''}<span class="rcasts">${x.casts || 0} cast${x.casts === 1 ? '' : 's'}</span></div>
       <div class="rbar dmg"><i style="width:${Math.round(x.dmg / top * 100)}%"></i><span class="num">${x.dmg}</span></div>${x.sup > 0 ? `<div class="rbar sup"><i style="width:${Math.round(x.sup / top * 100)}%"></i><span class="num">${x.sup}</span></div>` : ''}</div></div>`; }).join('')}
     <div class="rkey"><span class="kd">■</span> damage <span class="ks">■</span> support (heals, shields)</div></div>`;
 }

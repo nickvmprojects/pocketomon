@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.4';
+export const VERSION = '0.8.5';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -62,6 +62,8 @@ export const TYPES = {
   dragon:  { name: 'Dragon',  icon: '🐉', color: '#ff5d8f', dark: '#6e1533', voice: 'zodiac' },
 };
 export const TYPE_KEYS = Object.keys(TYPES);
+// the Legendary Egg's own type: not a real type (no synergies, not counted by Prism Collar, not in TYPE_KEYS)
+TYPES.egg = { name: 'Egg', icon: '🥚', color: '#f3e6c4', dark: '#5c5240', voice: 'dream' };
 
 const M = (id, name, tier, types, cost, cd, cast, text, o = {}) => ({ id, name, tier, types, cost, cd, cast, text, ...o });
 // o: evo { name, when, text }, shiny { k: stats|cd|unique, text }, flavor, art, tags (UI marks)
@@ -75,8 +77,8 @@ export const MONS = [
     { evo: { name: 'Bullfrog', when: 'lvl3', text: 'When any of your animals levels up from a merge, this gains +{=50} Damage and +{=50} Heal permanently.' }, shiny: { k: 'cd' }, flavor: 'Mostly tail. Wait for it.' }),
   M('bowerchick', 'Bowerbird Chick', 1, ['fire', 'hoarder'], 10, 5.0, { burn: 4 }, 'Evolves after you collect 5 more trinkets.',
     { evo: { name: 'Bowerbird', when: 'trinkets', need: 5, text: 'Its cast adds **Burn** equal to its level × the number of different trinkets you hold.' }, shiny: { k: 'unique', text: 'Evolves after 3 trinkets instead of 5.' }, flavor: 'Decorates its nest with anything that glints, especially embers.' }),
-  M('firefly', 'Firefly', 1, ['bug', 'fire'], 5, 4.0, { burn: 1 }, '',
-    { shiny: { k: 'cd' }, flavor: 'A small light with big intentions.' }),
+  M('firefly', 'Firefly', 1, ['bug', 'fire'], 5, 4.0, { burn: 1 }, 'Merging gives it +1 **Multicast** per level instead of bigger numbers.',
+    { lvlMulti: 1, scale: { burn: 0 }, shiny: { k: 'unique', text: '+1 Burn per cast.' }, flavor: 'A small light with big intentions.' }),
   M('grasshopper', 'Grasshopper', 1, ['bug', 'grass'], 15, 4.0, { dmg: 40 }, '**On Bought**: animals in the shop get +{5} Damage for the rest of the run.',
     { shiny: { k: 'unique', text: 'On Bought also gives your team +5 Damage permanently.' }, flavor: 'Tells every other bug in the meadow you are coming.', tags: ['bought'] }),
   M('possumkit', 'Possum Kit', 1, ['ghost'], 10, 4.0, { dmg: 20 }, 'Evolves after it is **Knocked Out** 3 times.',
@@ -137,8 +139,8 @@ export const MONS = [
     { shiny: { k: 'cd' }, flavor: 'Hugs are its love language. Unfortunately.', tags: ['cast'] }),
   M('fireant', 'Fire Ant', 3, ['fire'], 25, 4.0, { burn: 5 }, '**On Cast**: +{10} **Burn** this battle.',
     { shiny: { k: 'cd' }, flavor: 'One ant is a nuisance. It never comes alone.', tags: ['cast'] }),
-  M('rhino', 'Rhinoceros', 3, ['rock'], 30, 15.0, { dmg: 200 }, 'Also casts whenever an ally gives Shield. (Not other Rhinoceroses.)',
-    { shiny: { k: 'unique', text: 'Also casts when an ally Heals.' }, flavor: 'Charges at anything that clanks.', tags: ['react'] }),
+  M('rhino', 'Rhinoceros', 3, ['rock'], 30, 15.0, { dmg: 200 }, 'Also casts whenever an ally gives Shield. (Not other Rhinoceroses.) Merging gives it +1 **Multicast** per level instead of bigger numbers.',
+    { lvlMulti: 1, scale: { dmg: 0 }, shiny: { k: 'unique', text: 'Also casts when an ally Heals.' }, flavor: 'Charges at anything that clanks.', tags: ['react'] }),
   M('barnowl', 'Barn Owl', 3, ['ghost'], 35, 3.0, { dmg: 50 }, '**On Cast**: **Knocked Out** allies come back and get +{%15} Cooldown Speed this battle.',
     { shiny: { k: 'stats' }, flavor: 'A pale face in the rafters. The fallen get back up.', tags: ['cast'] }),
   M('cockroach', 'Cockroach', 3, ['bug', 'grass'], 40, 6.0, {}, '**On Bought**: +{30} Damage permanently for each life you have lost this run.',
@@ -200,7 +202,10 @@ export const MONS = [
   M('vulture', 'Vulture', 5, ['ghost'], 45, 7.5, {}, '**On Cast**: **Knock Out** the enemy opposite this and take {%100} of its stats this battle (except Cooldown).',
     { shiny: { k: 'cd' }, flavor: 'Patient. Then very, very not.', tags: ['cast'] }),
 ];
-export const MON = Object.fromEntries(MONS.map(x => [x.id, x]));
+// The Legendary Egg (day 5 event): fights as a weak egg, then hatches into the tier 5 animal it carries (inst.hatch).
+export const EGG = M('legegg', 'Legendary Egg', 5, ['egg'], 0, 10.0, { dmg: 1 }, 'Hatches into a tier 5 animal at the start of a later day. Sells for 0 gold while it is an egg.',
+  { shiny: { k: 'cd' }, flavor: 'Warm, heavy, and humming.' });
+export const MON = Object.fromEntries([...MONS, EGG].map(x => [x.id, x]));
 export const SHINY_TEXT = { stats: '+25% to all its numbers.', cd: 'Cooldown 1s shorter.' };
 export const shinyText = (def) => def.shiny.k === 'unique' ? def.shiny.text : SHINY_TEXT[def.shiny.k];
 export const price = (def) => def.cost;
@@ -344,6 +349,12 @@ export const TRINKETS = [
 ];
 TRINKETS.push(T('laststand', 'Last Stand', 4, '🫀', '+25% team HP. (Only from the comeback event.)', { hpP: 25 }, true));
 TRINKETS[TRINKETS.length - 1].special = true;
+// v0.8.5 day 5 event uniques (only from events)
+for (const t of [
+  T('prismcollar', 'Prism Collar', 3, '🌈', 'Your animals have +5 Damage for each different type on your team.', { typeDmg: 5 }, true),
+  T('ironfeed', 'Iron Feed', 3, '🥩', 'Your animals have +20 Damage.', { dmg: 20 }, true),
+  T('pocketwatch', 'Pocket Watch', 3, '⏱️', 'Your animals have +5% Cooldown Speed.', { spd: 5 }, true),
+]) { t.special = true; TRINKETS.push(t); }
 export const TRINKET = Object.fromEntries(TRINKETS.map(t => [t.id, t]));
 export const JUNK = TRINKETS.filter(t => t.tier === 0).map(t => t.id);
 export const TIER_NAMES = ['Junk', 'Common', 'Uncommon', 'Rare', 'Super Rare', 'Legendary', 'Mythical'];
@@ -386,6 +397,15 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.5', date: 'Dec 2026', notes: [
+    'One action, one trinket: a buy or event pick that sets off a chain of merges gives a single trinket (of the animal\'s tier). Every Duckling merge counts.',
+    'Evolutions happen mid-battle the moment their goal is met (Bowerbird Chick, Possum Kit, Panda Cub, Peachick), with an EVOLVED pop.',
+    'Rhinoceros and Firefly gain +1 Multicast per level instead of bigger numbers. Shiny Firefly: +1 Burn per cast.',
+    'New day 5 events: Sparkle Spring (make an animal shiny), Mysterious Nest (a Legendary Egg that hatches into a tier 5 animal two days later), Old Trainer (train a level 1 to level 2). Each has a unique trinket or 20 gold.',
+    'Days 9, 13, 17...: a mystery top-tier animal, a trinket pick, or gold (30, 40, then +10).',
+    'Selling gives back half of what the animal\'s level is worth (level 2 = 3 copies, level 3 = 6).',
+    'Battle cards show what each cast puts out (damage, heal, shield, burn, poison, Multicast). Multicast repeats are shown one by one, and the result screen counts casts.',
+  ] },
   { v: '0.8.4', date: 'Dec 2026', notes: [
     'Duckling: merges only with a copy of its own level (1+1 → 2, 2+2 → 3, ...), no cap. Each level gives +1 Multicast instead of bigger numbers, and a common trinket the first time it reaches each level.',
     'Animal cards have preview tabs: see the next levels and the evolved form before you commit.',

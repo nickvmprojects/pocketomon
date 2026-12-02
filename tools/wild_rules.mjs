@@ -58,7 +58,12 @@ eq(D.oddsForDay(1)[0], 95, 'day 1 T1 95%'); eq(D.oddsForDay(4)[2], 5, 'T3 joins 
 eq(D.oddsForDay(10).join(','), '5,35,35,20,5'.split(',').join(','), 'day 10 odds'); eq(D.oddsForDay(30).join(','), '5,5,20,35,35', 'late odds');
 for (let d = 1; d < 30; d++) eq(D.oddsForDay(d).reduce((a, b) => a + b, 0), 100, 'odds sum day ' + d);
 eq(D.teamHp(1), 300, 'hp day 1'); eq(D.teamHp(10), 9100, 'hp day 10'); eq(D.income(1), 32, 'income day 1'); eq(D.income(20), 80, 'income cap');
-{ const run = R.newRun('normal', 3); eq(run.phase, 'event', 'day 1 event'); R.chooseEvent(run, 0); run.day = 2; R.startDay(run); eq(run.phase, 'shop', 'no event on day 2'); run.day = 5; R.startDay(run); eq(run.phase, 'event', 'event on day 5'); eq(D.TRINKET[run.event.choices[0].id].tier, 2, 'first event trinket tier 2'); eq(run.event.choices[1].g, 20, 'gold day×4'); eq(D.TRINKET[run.event.choices[2].id].tier, 3, 'unique tier 3'); }
+{ const run = R.newRun('normal', 3); eq(run.phase, 'event', 'day 1 event'); R.chooseEvent(run, 0); run.day = 2; R.startDay(run); eq(run.phase, 'shop', 'no event on day 2');
+  const seen = {};
+  for (let k = 0; k < 200; k++) { const x = R.newRun('normal', 100 + k); R.chooseEvent(x, 0); x.day = 5; R.startDay(x); seen[x.event.title] = (seen[x.event.title] || 0) + 1; eq(x.event.choices.length, 3, 'day 5: 3 choices'); eq(x.event.choices[2].g, 20, 'day 5 gold 20'); }
+  eq(Object.keys(seen).sort().join(','), 'Mysterious Nest,Old Trainer,Sparkle Spring', 'day 5 pool'); eq(seen['Old Trainer'] < seen['Sparkle Spring'] ? 1 : 0, 1, 'Old Trainer is rarer');
+  run.day = 9; R.startDay(run); eq(run.event.choices.map(c => c.kind).join(','), 'mystery,pick,gold', 'placeholder event'); eq(run.event.choices[2].g, 30, 'day 9 gold 30');
+  eq(R.eventGold(13), 40, 'day 13 gold 40'); eq(R.eventGold(17), 50, 'day 17 gold 50'); }
 { const run = R.newRun('normal', 4); R.chooseEvent(run, 0); const r = makeRng(2); for (let k = 0; k < 3; k++) R.addMon(run, R.rollInst(run, 'wombat', r)); eq(run.giftQueue.length, 1, 'merge gift'); eq(R.currentGift(run).tier, 1, 'merge gift tier = animal tier'); }
 { // v0.8.3: Golden Eagle +50 per win, battle only (never saved)
   const t = (w) => ({ mons: [null, null, { uid: 1, id: 'eagle', lvl: 2, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: w, livesLost: 0 });
@@ -69,8 +74,33 @@ eq(D.teamHp(1), 300, 'hp day 1'); eq(D.teamHp(10), 9100, 'hp day 10'); eq(D.inco
   const p = B.previewTeam({ mons: [null, null, { uid: 1, id: 'duckling', lvl: 4, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: 0, livesLost: 0 }).units[2];
   eq(p.dmg, 30, 'L4 duck dmg stays 30'); eq(p.multi, 4, 'L4 duck multicast 4');
   const run = R.newRun('normal', 8); R.chooseEvent(run, 0); const r = makeRng(3);
-  for (let k = 0; k < 8; k++) R.addMon(run, R.rollInst(run, 'duckling', r));
+  for (let k = 0; k < 8; k++) { if (k === 7) R.beginAction(run); R.addMon(run, R.rollInst(run, 'duckling', r)); }
   eq(R.owned(run).filter(o => o.m.id === 'duckling')[0].m.lvl, 4, '8 copies → L4');
-  eq(run.giftQueue.length, 3, 'L4 duck = 3 trinkets'); eq(run.giftQueue.filter(q => q.tier === 1).length, 3, 'duck gifts are tier 1');
+  eq(run.giftQueue.length, 2, 'one trinket per action (setup + final cascade)');
+}
+{ // v0.8.5: a merge chain from one action gives one trinket; sell value follows level; Rhino/Firefly multicast
+  const run = R.newRun('normal', 9); R.chooseEvent(run, 0); run.giftQueue = []; const r = makeRng(5);
+  for (let k = 0; k < 5; k++) { R.beginAction(run); R.addMon(run, R.rollInst(run, 'wombat', r)); }
+  run.giftQueue = []; R.beginAction(run); R.addMon(run, R.rollInst(run, 'wombat', r));
+  const w = R.owned(run).filter(o => o.m.id === 'wombat'); eq(w.length, 1, 'chain → one wombat'); eq(w[0].m.lvl, 3, 'chain → L3'); eq(run.giftQueue.length, 1, 'chain gives one trinket');
+  eq(R.sellValue(run, { id: 'rhino', lvl: 2, perm: {} }), 45, 'L2 30-cost sells 45'); eq(R.sellValue(run, { id: 'rhino', lvl: 3, perm: {} }), 90, 'L3 sells 90');
+  eq(R.sellValue(run, { id: 'duckling', lvl: 2, perm: {} }), 10, 'L2 duck sells 10'); eq(R.sellValue(run, { id: 'legegg', lvl: 1, perm: {} }), 0, 'egg sells 0');
+  const u = (id, lvl, shiny) => B.previewTeam({ mons: [null, null, { uid: 1, id, lvl, shiny, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: 0, livesLost: 0 }).units[2];
+  eq(u('rhino', 3).dmg, 200, 'L3 rhino dmg stays 200'); eq(u('rhino', 3).multi, 3, 'L3 rhino multicast 3');
+  eq(u('firefly', 2).burn, 1, 'L2 firefly burn 1'); eq(u('firefly', 2).multi, 2, 'L2 firefly multi 2'); eq(u('firefly', 1, true).burn, 2, 'shiny firefly +1 burn');
+}
+{ // v0.8.5: mid-battle evolution (Raccoon junk trinket completes the Bowerbird Chick at battle start)
+  const t = { mons: [null, { uid: 1, id: 'raccoon', lvl: 1, perm: {}, prog: {}, xtypes: [] }, { uid: 2, id: 'bowerchick', lvl: 1, perm: {}, prog: { trinkets: 4 }, xtypes: [] }, null, null, null], maxHp: 3000, trinkets: [], wins: 0, livesLost: 0 };
+  const res = simulate(t, { mons: [null, null, { uid: 9, id: 'wombat', lvl: 1, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 3000, trinkets: [], wins: 0, livesLost: 0 }, { seed: 1, log: true });
+  const evo = res.log.flatMap(f => f.ev.filter(e => e.k === 'evo').map(e => f.t)); eq(evo.length, 1, 'chick evolves in battle'); eq(evo[0], 0, 'at battle start');
+}
+{ // v0.8.5: Legendary Egg hatches 2 days later; Prism Collar counts types
+  const run = R.newRun('normal', 11); R.chooseEvent(run, 0); run.day = 5;
+  run.event = { title: 't', choices: [{ kind: 'legegg', id: 'whale', needsRoom: true }] }; R.chooseEvent(run, 0);
+  eq(R.owned(run).filter(o => o.m.id === 'legegg').length, 1, 'egg owned'); run.day = 6; R.startDay(run);
+  eq(R.owned(run).filter(o => o.m.id === 'legegg').length, 1, 'still an egg on day 6'); run.day = 7; R.startDay(run);
+  eq(R.owned(run).filter(o => o.m.id === 'whale').length, 1, 'hatched on day 7');
+  const tm = (tr) => ({ mons: [{ uid: 1, id: 'wombat', lvl: 1, perm: {}, prog: {}, xtypes: [] }, { uid: 2, id: 'firefly', lvl: 1, perm: {}, prog: {}, xtypes: [] }, null, null, null, null], maxHp: 1000, trinkets: tr, wins: 0, livesLost: 0 });
+  eq(B.previewTeam(tm(['prismcollar'])).units[0].dmg - B.previewTeam(tm([])).units[0].dmg, 15, 'prism: 3 types × 5');
 }
 console.log(`rules ok: ${ok} checks`);

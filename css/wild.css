@@ -166,3 +166,17 @@ img.px.flip { transform: scaleX(-1); }
 .lab-chips span { background: #ffffff0a; border: 1px solid var(--line); border-radius: 999px; padding: 3px 8px; }
 .detail.sheet .pvtabs { margin-right: 38px; }
 .actionbar .reroll.locked span { font-size: 15px; }
+/* v0.8.5 Legendary Egg */
+.card .hatchpeek { position: absolute; left: 4px; bottom: 22px; width: 26%; aspect-ratio: 1; z-index: 3; border-radius: 6px; background: #000a; box-shadow: 0 0 0 1px #ffe27a88; }
+.card .hatchpeek img { width: 100%; height: 100%; image-rendering: pixelated; }
+.eggnote { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* v0.8.5 battle stat chips (per cast) */
+.bmon .efx { position: absolute; top: 2px; right: 3px; left: 30%; z-index: 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; pointer-events: none; transform-origin: top right; }
+.bmon .efx .ec { font-style: normal; font-family: var(--num); font-size: 9px; line-height: 12px; padding: 0 3px; border-radius: 5px; background: #000c; color: var(--bone); white-space: nowrap; }
+.bmon .efx .ec.m { background: #1f3a73; color: #fff; box-shadow: inset 0 0 0 1px #8fd8ff; font-weight: 800; }
+.bmon .efx .ec.b { color: #ffb46b; } .bmon .efx .ec.p { color: #d9a6ff; } .bmon .efx .ec.h { color: #8dffad; } .bmon .efx .ec.s { color: #9fd8ff; }
+.float.tag.multi { color: #8fd8ff; font-size: 13px; }
+.float.tag.evo { color: #7dff9a; }
+@media (max-height: 700px) { .bmon .efx .ec { font-size: 8px; line-height: 10px; } }
+.rname .rcasts { float: right; font-family: var(--num); font-size: 11px; color: var(--mute); font-weight: 600; }
+.rrow .rart.wart { width: 40px; height: 40px; flex: none; padding: 4px; display: flex; align-items: center; justify-content: center; } .rrow .rart.wart img.px { width: 32px; height: 32px; image-rendering: pixelated; }

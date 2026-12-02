@@ -2,8 +2,8 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.4';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.4';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.5';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf, evoReady } from './abil.js?v=0.8.5';
 import { makeRng } from '../rng.js?v=0.7.7';
 
 const DT = 0.1, TPS = 10;
@@ -15,7 +15,7 @@ function makeUnit(inst, side, pos) {
   const def = MON[inst.id];
   return {
     side, pos, def, id: inst.id, uid: inst.uid, lvl: inst.lvl || 1, lvl0: inst.lvl || 1, shiny: !!inst.shiny, evo: !!inst.evo,
-    xtypes: inst.xtypes || [], perm: { ...(inst.perm || {}) }, perm0: { ...(inst.perm || {}) }, temp: {},
+    xtypes: inst.xtypes || [], perm: { ...(inst.perm || {}) }, perm0: { ...(inst.perm || {}) }, temp: {}, prog0: { ...(inst.prog || {}) }, hatch: inst.hatch,
     charge: 0, ko: false, casts: 0, dealt: 0, sup: 0, castOnce: false, off: false, gTier: inst.shiny && inst.id === 'platypus' ? 2 : 1,
   };
 }
@@ -36,6 +36,7 @@ export function simulate(teamA, teamB, opts = {}) {
     for (let i = 0; i < 6; i++) s.units.push(makeUnit(team.mons[i], side, i));
     s.B = trinketBonus(s.trinkets);
     s.ntrink = s.trinkets.length;
+    s.ntypes = new Set(s.units.filter(Boolean).flatMap(u => typesOf(u)).filter(k => k !== 'egg')).size;
     return s;
   };
   const S = [makeSide(teamA, 0), makeSide(teamB, 1)];
@@ -48,6 +49,13 @@ export function simulate(teamA, teamB, opts = {}) {
   const distinctTrinkets = (s) => new Set(s.trinkets).size;
   const commons = (s) => s.trinkets.filter(id => TRINKET[id] && TRINKET[id].tier === 1).length;
   const prog = (u) => { const o = S[u.side].out.prog; return (o[u.uid] = o[u.uid] || {}); };
+  // v0.8.5: progress-based evolutions happen the moment they qualify, mid-battle (the run evolves the animal after)
+  function evoCheck(u) {
+    if (!u || u.evo || !u.def.evo) return;
+    const d = S[u.side].out.prog[u.uid] || {}, p = { ...u.prog0 };
+    for (const [k, v] of Object.entries(d)) p[k] = (p[k] || 0) + v;
+    if (evoReady({ id: u.id, lvl: u.lvl, shiny: u.shiny, evo: false, prog: p })) { u.evo = true; ev({ k: 'evo', s: u.side, pos: u.pos }); }
+  }
 
   // Primal Stone: flat gains are 80% bigger (not multicast or % bonuses)
   const flatK = (s, key) => (FLAT.includes(key) ? 1 + (s.B.primal || 0) / 100 : 1);
@@ -78,8 +86,9 @@ export function simulate(teamA, teamB, opts = {}) {
     let v = (def.cast[key] || 0) * castMult(def, key, u.lvl);
     if (u.shiny && def.shiny.k === 'stats') v *= 1.25;
     v += (u.perm[key] || 0) + (u.temp[key] || 0);
-    if (key === 'dmg') { v += (B.dmg || 0) + (B.perCommon || 0) * commons(s) + (u.pos === TOP_MIDDLE ? B.topDmg || 0 : 0); }
+    if (key === 'dmg') { v += (B.dmg || 0) + (B.typeDmg || 0) * (s.ntypes || 0) + (B.perCommon || 0) * commons(s) + (u.pos === TOP_MIDDLE ? B.topDmg || 0 : 0); }
     if (key === 'burn' && hasType(u, 'fire')) v += B.fireBurn || 0;
+    if (key === 'burn' && u.id === 'firefly' && u.shiny) v += 1;
     if (key === 'poison' && hasType(u, 'toxic')) v += B.toxicPoison || 0;
     // ongoing extras
     const om = isOngoing(u) ? oMul(u) : 1;
@@ -123,7 +132,7 @@ export function simulate(teamA, teamB, opts = {}) {
     ev({ k: 'dmg', s: s.side, v: amt, kind, by: kind === 'hit' && actor && actor.side !== s.side ? actor.pos : undefined });
     if (kind === 'hit' && actor && actor.side !== s.side) {
       actor.dealt += amt;
-      for (const o of foeOf(s).units) if (o && o.id === 'peachick' && !isEvo(o)) prog(o).dmg = (prog(o).dmg || 0) + amt;
+      for (const o of foeOf(s).units) if (o && o.id === 'peachick' && !isEvo(o)) { prog(o).dmg = (prog(o).dmg || 0) + amt; evoCheck(o); }
     }
     return amt;
   }
@@ -152,7 +161,7 @@ export function simulate(teamA, teamB, opts = {}) {
       if (u.id === 'magpie') addPerm(u, 'dmg', 50 * u.lvl);
       if (u.id === 'pitviper') addPerm(u, 'poison', 4 * u.lvl);
     }
-    for (const u of s.units) if (u && u.id === 'bowerchick' && !isEvo(u)) prog(u).trinkets = (prog(u).trinkets || 0) + 1;
+    for (const u of s.units) if (u && u.id === 'bowerchick' && !isEvo(u)) { prog(u).trinkets = (prog(u).trinkets || 0) + 1; evoCheck(u); }
   }
   function gainRandom(s, tier, n) {
     for (let k = 0; k < n; k++) {
@@ -168,7 +177,7 @@ export function simulate(teamA, teamB, opts = {}) {
     const s = S[u.side];
     u.ko = true; u.charge = 0;
     ev({ k: 'ko', s: u.side, pos: u.pos, by: by ? [by.side, by.pos] : undefined });
-    if (u.id === 'possumkit') { if (isEvo(u)) addPerm(u, 'multi', u.lvl); else prog(u).ko = (prog(u).ko || 0) + 1; }
+    if (u.id === 'possumkit') { if (isEvo(u)) addPerm(u, 'multi', u.lvl); else { prog(u).ko = (prog(u).ko || 0) + 1; evoCheck(u); } }
     if (u.id === 'blackcat') gainRandom(s, u.shiny ? 2 : 1, u.lvl);
     for (const o of s.units) if (o && o.id === 'redfox' && (o === u || !o.ko)) addPerm(o, 'burn', 3 * o.lvl);
     for (const side of S) for (const o of side.units) if (alive(o) && o.id === 'raven') addPerm(o, 'dmg', 60 * o.lvl);
@@ -239,7 +248,7 @@ export function simulate(teamA, teamB, opts = {}) {
     const d = stat(u, 'dmg'); if (d > 0) s.dmgDealt += damage(foe, d, 'hit');
     const h = stat(u, 'heal'); if (h > 0) { heal(s, h, u); gaveHeal = true; }
     const sh = stat(u, 'shield'); if (sh > 0) { shield(s, sh, u); gaveShield = true; }
-    const b = stat(u, 'burn'); if (b > 0) { foe.burn += b; foe.burnBy.set(u, (foe.burnBy.get(u) || 0) + b); ev({ k: 'fx', fx: 'burn', s: foe.side, v: b }); s.burnCount = (s.burnCount || 0) + 1; }
+    const b = stat(u, 'burn'); if (b > 0) { foe.burn += b; foe.burnBy.set(u, (foe.burnBy.get(u) || 0) + b); ev({ k: 'fx', fx: 'burn', s: foe.side, v: b }); s.burnCount = (s.burnCount || 0) + 1; for (const o of s.units) if (o && o.id === 'pandacub' && !isEvo(o)) { prog(o).burns = (prog(o).burns || 0) + 1; evoCheck(o); } }
     const p = stat(u, 'poison'); if (p > 0) { foe.poison += p; foe.poisonBy.set(u, (foe.poisonBy.get(u) || 0) + p); ev({ k: 'fx', fx: 'poison', s: foe.side, v: p }); }
     u.casts++;
     const first = !u.castOnce; u.castOnce = true;
@@ -375,7 +384,6 @@ export function simulate(teamA, teamB, opts = {}) {
       const d = {};
       for (const k of Object.keys(u.perm)) { const v = (u.perm[k] || 0) - (u.perm0[k] || 0); if (Math.abs(v) > 1e-9) d[k] = v; }
       if (Object.keys(d).length) s.out.perm[u.uid] = d;
-      if (u.id === 'pandacub' && !isEvo(u)) prog(u).burns = (prog(u).burns || 0) + (s.burnCount || 0);
     }
   }
   return {
@@ -398,6 +406,8 @@ export function simulate(teamA, teamB, opts = {}) {
         ch: s.units.map(u => (u && !u.ko ? Math.max(0, Math.min(1, u.charge / cdOf(u))) : 0)),
         ko: s.units.map(u => !!(u && u.ko)), lv: s.units.map(u => (u ? u.lvl : 0)),
         dm: s.units.map(u => (u ? Math.round(u.dealt) : 0)), nt: s.ntrink,
+        // per-cast output for the battle card chips: damage|heal|shield|burn|poison|multicast|evolved
+        ef: s.units.map(u => (u ? [stat(u, 'dmg'), stat(u, 'heal'), stat(u, 'shield'), stat(u, 'burn'), stat(u, 'poison')].map(v => Math.round(v)).join('|') + '|' + multiOf(u) + '|' + (u.evo ? 1 : 0) : '')),
       })),
     };
   }

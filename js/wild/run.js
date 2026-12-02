@@ -3,10 +3,10 @@
 import {
   RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, oddsForDay, maxTierForDay,
   price, sellPerCopy, trinketBonus, adjacent, lvMult,
-} from './data.js?v=0.8.4';
-import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.4';
+} from './data.js?v=0.8.5';
+import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.5';
 import { makeRng, hash } from '../rng.js?v=0.7.7';
-import { previewTeam } from './battle.js?v=0.8.4';
+import { previewTeam } from './battle.js?v=0.8.5';
 
 export const rngOf = (run) => makeRng(run.rs);
 const save = (run, r) => { run.rs = r.state(); };
@@ -63,6 +63,7 @@ const slotsOf = (run, z) => (z === 'team' ? run.team : run.bench);
 
 // ---------------------------------------------------------------- day flow
 export function startDay(run) {
+  beginAction(run);
   const r = rngOf(run);
   const b = bonusOf(run);
   run.bought = 0; run.coupon = false; run.sale = false; run.rigged = !!b.rigged;
@@ -77,6 +78,11 @@ export function startDay(run) {
   for (const { m, zone } of owned(run)) if (m.id === 'squirrel') {
     for (const o of run.shop) if (o.mon) addPerm(run, o.mon, 'dmg', 50 * m.lvl);
     if (m.shiny) for (const x of run.team) if (x && hasType(x, 'grass')) addPerm(run, x, 'dmg', 50 * m.lvl);
+  }
+  // Legendary Eggs hatch at the start of their day (2 full days after the event)
+  for (const o of owned(run)) if (o.m.id === 'legegg' && run.day >= (o.m.hatchDay || 0)) {
+    const inst = rollInst(run, o.m.hatch, r); inst.shiny = inst.shiny || !!o.m.shiny;
+    slotsOf(run, o.zone)[o.i] = inst; cel(run, { k: 'hatch', id: inst.id, lvl: 1 });
   }
   // events: the trainer on day 1, then days 5, 9, 13... The comeback event (after the 4th loss) comes first.
   const evs = [];
@@ -114,7 +120,7 @@ export function rollShop(run, r, keepLocked) {
 function drawMonId(run, r, onlyTier) {
   if (!onlyTier && r() < RULES.copyBias) {
     const rank = shopRank(run);
-    const mine = owned(run).filter(o => MON[o.m.id].tier <= rank && (o.m.lvl < 3 || o.m.id === 'duckling'));
+    const mine = owned(run).filter(o => o.m.id !== 'legegg' && MON[o.m.id].tier <= rank && (o.m.lvl < 3 || o.m.id === 'duckling'));
     if (mine.length) return r.pick(mine).m.id;
   }
   const tier = onlyTier || 1 + r.weighted(shopTierWeights(run));
@@ -146,27 +152,39 @@ export function offerPrice(run, i) {
 }
 
 // ---------------------------------------------------------------- events
-// Day 1: pick a trainer. Days 5, 9, 13...: a trinket (tier 2, then 3, 4, 5), gold (day × 4), or a unique trinket one
-// tier higher. After the 4th loss: the comeback event.
+// Day 1: pick a trainer. Day 5: one of three events (40% / 40% / 20%). Days 9, 13, 17...: a placeholder event
+// (mystery top-tier animal, a trinket pick, or gold). After the 4th loss: the comeback event (first).
 const TIER_WORD = ['Junk', 'Common', 'Uncommon', 'Rare', 'Super Rare', 'Legendary', 'Mythical'];
 export const eventNumber = (day) => Math.floor((day - 1) / 4);
+export const eventGold = (day) => (day <= 5 ? 20 : day <= 9 ? 30 : day <= 13 ? 40 : 40 + 10 * (eventNumber(day) - 3));
+const uniqueChoice = (run, id) => {
+  const t = TRINKET[id];
+  return run.trinkets.includes(id) ? null : { kind: 'trinket', id, icon: t.icon, title: t.name, desc: `Unique trinket: ${t.desc}` };
+};
 export function makeEvent(run, r) {
   if (!run.trainers.length) {
     const picks = r.shuffle(TRAINERS).slice(0, 3);
     return { title: 'Choose your trainer', trainer: true, choices: picks.map(t => ({ kind: 'trainer', id: t.id, icon: t.face, title: t.name, desc: t.perk })) };
   }
-  const tier = Math.min(5, eventNumber(run.day) + 1), utier = Math.min(6, tier + 1);
-  const normal = giftPool(run, tier).filter(t => !t.unique);
-  let uniq = giftPool(run, utier).filter(t => t.unique);
-  for (let t = utier - 1; !uniq.length && t >= 1; t--) uniq = giftPool(run, t).filter(x => x.unique);
-  const t1 = r.pick(normal.length ? normal : giftPool(run, tier)), t2 = uniq.length ? r.pick(uniq) : r.pick(giftPool(run, utier));
-  const g = run.day * 4;
-  const title = r.pick(['Tracks by the river', 'A rustle in the tall grass', 'The ranger station is open', 'Dawn at the watering hole', 'Feathers on the trail', 'Something shiny in the mud']);
-  return { title, choices: [
-    { kind: 'trinket', id: t1.id, icon: t1.icon, title: t1.name, desc: `${TIER_WORD[t1.tier]} trinket: ${t1.desc}` },
-    { kind: 'gold', icon: '💰', title: `${g} gold`, desc: `Take the money (day ${run.day} × 4).`, g },
-    { kind: 'trinket', id: t2.id, icon: t2.icon, title: t2.name, desc: `${t2.unique ? 'Unique ' : ''}${TIER_WORD[t2.tier]} trinket: ${t2.desc}`, uniq: true },
-  ] };
+  const g = eventGold(run.day);
+  const gold = { kind: 'gold', icon: '💰', title: `${g} gold`, desc: 'Take the money.', g };
+  if (eventNumber(run.day) === 1) { // day 5
+    const roll = r();
+    if (roll < 0.4) return { title: 'Sparkle Spring', choices: [
+      { kind: 'polish', icon: '✨', title: 'Polish', desc: 'Pick one of your animals: it becomes shiny for the rest of the run.', needsTarget: true, notShiny: true },
+      uniqueChoice(run, 'prismcollar') || gold, gold] };
+    if (roll < 0.8) return { title: 'Mysterious Nest', choices: [
+      { kind: 'legegg', id: r.pick(MONS.filter(x => x.tier === 5)).id, icon: '🥚', title: 'Legendary Egg', desc: 'Hatches into a random tier 5 animal in 2 days. Until then it fights as an egg (1 damage, 10s).', needsRoom: true },
+      uniqueChoice(run, 'ironfeed') || gold, gold] };
+    return { title: 'Old Trainer', choices: [
+      { kind: 'coach', icon: '🎓', title: 'Coaching', desc: 'Pick a level 1 animal: it becomes level 2.', needsTarget: true, lvl1: true },
+      uniqueChoice(run, 'pocketwatch') || gold, gold] };
+  }
+  const top = shopRank(run), tier = Math.max(1, top - 2);
+  return { title: r.pick(['Tracks by the river', 'A rustle in the tall grass', 'The ranger station is open', 'Dawn at the watering hole', 'Feathers on the trail', 'Something shiny in the mud']), choices: [
+    { kind: 'mystery', id: r.pick(MONS.filter(x => x.tier === top)).id, icon: '❓', title: 'Mystery animal', desc: `A random tier ${top} animal. You find out which when you take it.`, needsRoom: true },
+    { kind: 'pick', tier, icon: '🎁', title: 'Pick a trinket', desc: `Choose 1 of 3 ${TIER_WORD[tier]} (tier ${tier}) trinkets.` },
+    gold] };
 }
 export function makeComeback(run, r) {
   const id = r.pick(MONS.filter(x => x.tier === 4)).id;
@@ -178,11 +196,12 @@ export function makeComeback(run, r) {
   if (!run.trinkets.includes('laststand')) choices.push({ kind: 'trinket', id: 'laststand', icon: ls.icon, title: ls.name, desc: `Unique trinket: ${ls.desc.replace(' (Only from the comeback event.)', '')}` });
   return { title: 'Last life: a second wind', comeback: true, choices };
 }
-export function validTarget(run, c, m) { return !!m && !(c.notShiny && m.shiny); }
+export function validTarget(run, c, m) { return !!m && m.id !== 'legegg' && !(c.notShiny && m.shiny) && !(c.lvl1 && m.lvl !== 1); }
 export function choiceBlocked(run, c) {
-  if (c.needsTarget && !owned(run).some(o => validTarget(run, c, o.m))) return c.notShiny ? 'Needs a non-shiny animal' : 'Needs an animal';
-  if (c.needsRoom && c.kind === 'egg' && !run.team.includes(null) && !run.bench.includes(null)) return 'No room';
-  if (c.needsRoom && c.kind !== 'egg' && !hasRoomFor(run, c.id)) return 'No room';
+  if (c.needsTarget && !owned(run).some(o => validTarget(run, c, o.m))) return c.notShiny ? 'Needs a non-shiny animal' : c.lvl1 ? 'Needs a level 1 animal' : 'Needs an animal';
+  const anyRoom = run.team.includes(null) || run.bench.includes(null);
+  if (c.needsRoom && (c.kind === 'egg' || c.kind === 'legegg') && !anyRoom) return 'No room';
+  if (c.needsRoom && c.kind === 'mystery' && !hasRoomFor(run, c.id)) return 'No room';
   return null;
 }
 export function ensurePassable(run) {
@@ -201,6 +220,7 @@ function applyTrainer(run, id, r) {
   if (id === 'scout') rollShop(run, r, true);
 }
 export function chooseEvent(run, idx, target) {
+  beginAction(run);
   const c = run.event.choices[idx];
   if (!c) return { ok: false, msg: 'No choice' };
   const blocked = choiceBlocked(run, c);
@@ -212,6 +232,24 @@ export function chooseEvent(run, idx, target) {
     case 'gold': run.gold += c.g; msg = `+${c.g} gold`; break;
     case 'egg': { const inst = rollInst(run, c.id, r); inst.lvl = 2; const res = addMon(run, inst); msg = `It hatched: ${MON[c.id].name}!${res.merged ? ' It merged!' : ''}`; cel(run, { k: 'hatch', id: c.id, lvl: res.merged || 2 }); break; }
     case 'pick4': queueGift(run, 'comeback', 4); msg = 'Pick your trinket'; break;
+    case 'pick': queueGift(run, 'event', c.tier); msg = 'Pick your trinket'; break;
+    case 'mystery': { const inst = rollInst(run, c.id, r); const res = addMon(run, inst); msg = `It's a ${MON[c.id].name}!${res.merged ? ' It merged!' : ''}`; cel(run, { k: 'hatch', id: c.id, lvl: res.merged || 1 }); break; }
+    case 'legegg': {
+      const egg = { uid: run.uid++, id: 'legegg', lvl: 1, shiny: false, evo: false, perm: {}, prog: {}, xtypes: [], copies: 1, hatch: c.id, hatchDay: run.day + 2 };
+      addMon(run, egg); msg = `A Legendary Egg! It hatches on day ${run.day + 2}.`; break;
+    }
+    case 'polish': case 'coach': {
+      const t = target && slotsOf(run, target.zone)[target.i];
+      if (!t || !validTarget(run, c, t)) return { ok: false, msg: 'Pick an animal' };
+      if (c.kind === 'polish') { t.shiny = true; cel(run, { k: 'shiny', id: t.id }); msg = `${MON[t.id].name} is shiny now!`; }
+      else {
+        // re-add it as a level 2 so it can merge with another level 2 (any animal, Ducklings included)
+        slotsOf(run, target.zone)[target.i] = null; t.lvl = 2;
+        const res = addMon(run, t, target); msg = `${MON[t.id].name} trained up to level 2!${res.merged > 2 ? ` It merged into level ${res.merged}!` : ''}`;
+        cel(run, { k: 'merge', id: t.id, lvl: 2 }); checkEvos(run);
+      }
+      break;
+    }
     case 'trinket': gainTrinket(run, c.id); msg = `Got ${TRINKET[c.id].name}`; break;
   }
   save(run, r);
@@ -223,6 +261,7 @@ export function chooseEvent(run, idx, target) {
 // ---------------------------------------------------------------- merging
 export function copiesNeeded(run, m) {
   if (m.id === 'duckling') return 2; // (same-level pairs, see addMon)
+  if (m.id === 'legegg') return 99; // eggs never merge
   if (hasType(m, 'grass') && bonusOf(run).grassTwo) return 2;
   return 3;
 }
@@ -253,9 +292,9 @@ function onLevelUp(run, m, from) {
   if (m.lvl >= 3 && from < 3 && run.trinkets.includes('elixir')) { useUp(run, 'elixir'); m.lvl++; }
   for (const o of owned(run)) if (o.m.id === 'tadpole' && isEvo(o.m) && o.m !== m) { addPerm(run, o.m, 'dmg', 50); addPerm(run, o.m, 'heal', 50); }
   cel(run, { k: 'merge', id: m.id, lvl: m.lvl });
-  // every merge gives a trinket of the animal's tier; a Duckling only when it reaches a new best level (L4 = 3 trinkets)
-  if (m.id !== 'duckling') queueGift(run, 'merge', MON[m.id].tier);
-  else if (m.lvl > (run.duckBest || 1)) { run.duckBest = m.lvl; queueGift(run, 'merge', MON[m.id].tier); }
+  // A merge gives a trinket of the animal's tier, but one player action never gives more than one
+  // (merge chains, Elixir, Duckling cascades). beginAction() starts a new action.
+  if (!run.actGift) { run.actGift = true; queueGift(run, 'merge', MON[m.id].tier); }
   checkEvos(run);
 }
 // Adds an animal (shop or event). 3 level-1 copies → level 2 (2 with Sun Lamp for Grass); two level 2s → level 3 (cap).
@@ -361,6 +400,7 @@ function randomTrinket(run, r, tier) {
   for (let t = tier; t >= 1; t--) { const p = giftPool(run, t); if (p.length) return r.pick(p).id; }
   return r.pick(JUNK);
 }
+export function beginAction(run) { run.actGift = false; }
 export function queueGift(run, why, tier) { run.giftQueue.push({ kind: 'gift', why, tier: tier || null, options: null }); }
 // fills the first queued gift lazily (uses the run's saved RNG once)
 export function currentGift(run) {
@@ -382,6 +422,7 @@ export function currentGift(run) {
   return q;
 }
 export function chooseGift(run, id) {
+  beginAction(run);
   const q = currentGift(run);
   if (!q || !q.options.includes(id)) return { ok: false, msg: 'Not an option' };
   run.giftQueue.shift();
@@ -418,6 +459,7 @@ function applyRunFx(run, o) {
   if (o.k === 'nextToxic') run.pend.toxic.push({ v: o.v, n: o.n, src: o.src });
 }
 export function buy(run, shopIdx, dest) {
+  beginAction(run);
   const offer = run.shop[shopIdx];
   if (!offer || !offer.mon) return { ok: false, msg: 'Nothing there' };
   const cost = offerPrice(run, shopIdx);
@@ -449,8 +491,15 @@ export function buy(run, shopIdx, dest) {
   return { ok: true, merged: res.merged, at: res.at, msg: (res.merged ? `${def.name} reached level ${res.merged}!` : `Bought ${def.name}`) + (pend.length ? ` (${pend.join(', ')})` : '') };
 }
 
+// copies an animal of this level stands for: 1 / 3 / 6, then +3 per extra level (Elixir, Mantis); Duckling 1 / 2 / 4 / 8...
+export function levelCopies(m) {
+  const L = Math.max(1, m.lvl || 1);
+  if (m.id === 'duckling') return 2 ** (L - 1);
+  return L === 1 ? 1 : L === 2 ? 3 : 6 + 3 * (L - 3);
+}
 export function sellValue(run, m) {
-  const v = sellPerCopy(MON[m.id]) * (m.copies || 1) + Math.round((m.perm && m.perm.sell) || 0);
+  if (m.id === 'legegg') return 0;
+  const v = sellPerCopy(MON[m.id]) * Math.max(m.copies || 1, levelCopies(m)) + Math.round((m.perm && m.perm.sell) || 0);
   return m.id === 'scarab' && m.shiny ? v * 2 : v;
 }
 export function sell(run, zone, i) {
@@ -498,7 +547,7 @@ export function runPower(run) {
 export function snapshot(run, name) {
   const s = {
     name, day: run.day, wins: run.wins, losses: run.losses, trainers: run.trainers.slice(), trinkets: run.trinkets.slice(),
-    team: run.team.map(m => m ? JSON.parse(JSON.stringify({ uid: m.uid, id: m.id, lvl: m.lvl, shiny: m.shiny, evo: m.evo, perm: m.perm, xtypes: m.xtypes })) : null),
+    team: run.team.map(m => m ? JSON.parse(JSON.stringify({ uid: m.uid, id: m.id, lvl: m.lvl, shiny: m.shiny, evo: m.evo, perm: m.perm, xtypes: m.xtypes, prog: m.prog && Object.keys(m.prog).length ? m.prog : undefined, hatch: m.hatch })) : null),
   };
   s.power = runPower(run);
   return s;

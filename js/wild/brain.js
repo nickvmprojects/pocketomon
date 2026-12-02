@@ -2,10 +2,10 @@
 // Every buy, gift, event pick and layout is tested against a small panel of strong opponents for that day,
 // aiming at the shortest kill time. The genome supplies what simulation can't see: long-term plans
 // (which animals to collect for merges/synergies, how much to reroll, how much gold to keep).
-import { MON, MONS, TRINKET, RULES } from './data.js?v=0.8.4';
-import * as R from './run.js?v=0.8.4';
-import { simulate } from './battle.js?v=0.8.4';
-import { hasType, typesOf } from './abil.js?v=0.8.4';
+import { MON, MONS, TRINKET, RULES } from './data.js?v=0.8.5';
+import * as R from './run.js?v=0.8.5';
+import { simulate } from './battle.js?v=0.8.5';
+import { hasType, typesOf } from './abil.js?v=0.8.5';
 
 export const ARCHES = ['rock', 'toxic', 'fire', 'water', 'grass', 'bug', 'ghost', 'flying', 'dragon', 'brawler', 'hoarder', 'duck', 'none'];
 // extra plans the type list misses (the user's expected power pairs are seeded on purpose)
@@ -138,7 +138,7 @@ export function eventSmart(run, g, panel, r) {
     if (R.choiceBlocked(run, c)) return;
     let s;
     if (c.kind === 'gold') s = c.g * g.goldVal * 0.25;
-    else if (c.kind === 'egg') s = g.eggVal;
+    else if (c.kind === 'egg' || c.kind === 'legegg') s = g.eggVal + (c.kind === 'legegg' ? 2 : 0);
     else if (c.kind === 'trainer') s = TRAINER_VAL[c.id] || 3;
     else {
       const t = clone(run);
