@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.5';
+export const VERSION = '0.8.6';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -397,6 +397,16 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.6', date: 'Dec 2026', notes: [
+    'Game Boy Color look: the whole game sits in a purple GBC with a POWER LED and the rainbow POCKETOMON label. Pixel font, ink borders, white dialogue boxes, patterned screens, and every sprite redrawn in 3 shades + ink.',
+    'Cleaner cards: the colour is the animal\'s type, the inner band is its tier (grey, green, blue, purple, gold). Team cards show the name, level and one main number; shop cards show the name and price. Everything else is on the tap card.',
+    'Tap cards look like trading cards: the ability reads like an attack, with tabs for Now, the next levels and the evolved form.',
+    'Live totals: animals that grow "for each" win, trinket or ally (Golden Eagle, Hermit Crab, Pangolin, Blue Whale, Vampire Bat, Rock Python, Cockroach, Bowerbird, King Cobra, Cone Snail, Salamander) show their current total in the shop, on the team and in battle.',
+    'Shiny animals get a slow rainbow sheen over their type colour.',
+    'STEP mode: watch battles one action at a time with NEXT (hold to fast-forward). Repeats are condensed, burn and poison ticks are bundled. A narrator box tells what happens in both LIVE and STEP. Your choice is remembered.',
+    'Big moments (biggest hit, K.O.s, evolutions, comebacks, sudden death, final blow) get a ★, a flash and a short pause. The result screen lists them: tap one to replay from there, or replay the whole battle.',
+    'The Lab keeps running while you play (LAB pill at the top), saves its progress and picks up again after a reload, keeps the screen awake on the Lab screen, and can run 10,000 runs. Tap an animal in a report to see its card.',
+  ] },
   { v: '0.8.5', date: 'Dec 2026', notes: [
     'One action, one trinket: a buy or event pick that sets off a chain of merges gives a single trinket (of the animal\'s tier). Every Duckling merge counts.',
     'Evolutions happen mid-battle the moment their goal is met (Bowerbird Chick, Possum Kit, Panda Cub, Peachick), with an EVOLVED pop.',

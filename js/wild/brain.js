@@ -2,10 +2,10 @@
 // Every buy, gift, event pick and layout is tested against a small panel of strong opponents for that day,
 // aiming at the shortest kill time. The genome supplies what simulation can't see: long-term plans
 // (which animals to collect for merges/synergies, how much to reroll, how much gold to keep).
-import { MON, MONS, TRINKET, RULES } from './data.js?v=0.8.5';
-import * as R from './run.js?v=0.8.5';
-import { simulate } from './battle.js?v=0.8.5';
-import { hasType, typesOf } from './abil.js?v=0.8.5';
+import { MON, MONS, TRINKET, RULES } from './data.js?v=0.8.6';
+import * as R from './run.js?v=0.8.6';
+import { simulate } from './battle.js?v=0.8.6';
+import { hasType, typesOf } from './abil.js?v=0.8.6';
 
 export const ARCHES = ['rock', 'toxic', 'fire', 'water', 'grass', 'bug', 'ghost', 'flying', 'dragon', 'brawler', 'hoarder', 'duck', 'none'];
 // extra plans the type list misses (the user's expected power pairs are seeded on purpose)

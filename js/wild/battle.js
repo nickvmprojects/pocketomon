@@ -2,9 +2,10 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.5';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf, evoReady } from './abil.js?v=0.8.5';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.6';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf, evoReady } from './abil.js?v=0.8.6';
 import { makeRng } from '../rng.js?v=0.7.7';
+import { liveTotal, LIVE_IDS } from './live.js?v=0.8.6';
 
 const DT = 0.1, TPS = 10;
 const FLAT = ['dmg', 'heal', 'shield', 'burn', 'poison', 'hpb', 'sell'];
@@ -327,6 +328,17 @@ export function simulate(teamA, teamB, opts = {}) {
   if (opts.preview) return S.map(s => ({ maxHp: s.maxHp, units: s.units.map(u => u && {
     dmg: stat(u, 'dmg'), heal: stat(u, 'heal'), shield: stat(u, 'shield'), burn: stat(u, 'burn'), poison: stat(u, 'poison'),
     multi: multiOf(u), cd: cdOf(u), spd: spdOf(u), lvl: u.lvl }) }));
+  // live totals (display only, log mode): battle-start ones are fixed by the team as it starts
+  const START_LIVE = new Set(['pangolin', 'vampbat', 'cobra']);
+  const liveOf = (u) => {
+    const s = S[u.side], foe = foeOf(s);
+    const c = { battle: true, wins: s.wins, ntrink: s.ntrink, distinct: distinctTrinkets(s), pos: u.pos, om: isOngoing(u) ? oMul(u) : 1,
+      team: s.units.map(o => o && { id: o.id, lvl: o.lvl, shiny: o.shiny, ko: o.ko }), foeBurn: foe.burn, foePoison: foe.poison,
+      allyPoison: live(s).filter(o => o !== u && o.id !== 'cobra').reduce((a, o) => a + stat(o, 'poison'), 0) };
+    const r = liveTotal({ id: u.id, lvl: u.lvl, shiny: u.shiny, evo: u.evo }, c);
+    return r ? `${r.txt}|${r.why}|${r.k}` : '';
+  };
+  if (log) for (const s of S) for (const u of s.units) if (u && START_LIVE.has(u.id)) u.lt0 = liveOf(u);
   // Battle start abilities and trinkets, in slot order
   for (let p = 0; p < 6; p++) for (const s of S) {
     const u = s.units[p];
@@ -407,6 +419,7 @@ export function simulate(teamA, teamB, opts = {}) {
         ko: s.units.map(u => !!(u && u.ko)), lv: s.units.map(u => (u ? u.lvl : 0)),
         dm: s.units.map(u => (u ? Math.round(u.dealt) : 0)), nt: s.ntrink,
         // per-cast output for the battle card chips: damage|heal|shield|burn|poison|multicast|evolved
+        lt: s.units.map(u => (u && LIVE_IDS.has(u.id) ? (u.lt0 !== undefined ? u.lt0 : liveOf(u)) : '')),
         ef: s.units.map(u => (u ? [stat(u, 'dmg'), stat(u, 'heal'), stat(u, 'shield'), stat(u, 'burn'), stat(u, 'poison')].map(v => Math.round(v)).join('|') + '|' + multiOf(u) + '|' + (u.evo ? 1 : 0) : '')),
       })),
     };

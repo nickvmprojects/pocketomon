@@ -1,7 +1,7 @@
 // Builds the Wildlands meta report (markdown) from tools/wild_meta.json (written by wild_evolve.mjs --write).
-// Usage: node tools/wild_meta.mjs > docs/WILD_META_v0.8.2.md
+// Usage: node tools/wild_meta.mjs > docs/WILD_META_vX.Y.Z.md
 import { readFileSync } from 'node:fs';
-import { MON, MONS, TRINKET, teamHp } from '../js/wild/data.js';
+import { MON, MONS, TRINKET, teamHp, VERSION } from '../js/wild/data.js';
 import * as R from '../js/wild/run.js';
 import { simulate } from '../js/wild/battle.js';
 
@@ -13,7 +13,7 @@ const pc = (x) => `${Math.round(x * 100)}%`;
 const name = (id) => MON[id].name;
 const teamStr = (s) => s.team.filter(Boolean).map(m => `${name(m.id)} L${m.lvl}${m.shiny ? '★' : ''}${m.evo ? '⇧' : ''}`).join(', ');
 
-p('# Wildlands meta report, v0.8.2');
+p(`# Wildlands meta report, v${VERSION}`);
 p();
 p('Made by `tools/wild_evolve.mjs` (evolving smart bots on a ladder) and `tools/wild_meta.mjs`. The numbers are bot play, so treat them as a strong-player estimate, not gospel.');
 p();

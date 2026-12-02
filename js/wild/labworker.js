@@ -1,12 +1,12 @@
 // Wildlands Lab worker: plays whole simulated runs off the main thread and reports one summary per run.
 // Opponents come from the same library and pickOpponent the real game uses (normal or ranked at a chosen rank).
 import { makeRng } from '../rng.js?v=0.7.7';
-import * as R from './run.js?v=0.8.5';
-import { simulate } from './battle.js?v=0.8.5';
-import { makeProfile, botDay } from './bot.js?v=0.8.5';
-import { daySmart, buildTags } from './brain.js?v=0.8.5';
-import { LIBRARY } from './snapdata.js?v=0.8.5';
-import { GENOMES } from './genomes.js?v=0.8.5';
+import * as R from './run.js?v=0.8.6';
+import { simulate } from './battle.js?v=0.8.6';
+import { makeProfile, botDay } from './bot.js?v=0.8.6';
+import { daySmart, buildTags } from './brain.js?v=0.8.6';
+import { LIBRARY } from './snapdata.js?v=0.8.6';
+import { GENOMES } from './genomes.js?v=0.8.6';
 
 const pool = (d) => { while (d > 1 && !LIBRARY[d]) d--; return LIBRARY[d] || []; };
 let stop = false;
@@ -46,8 +46,8 @@ self.onmessage = (e) => {
   // one run per macrotask so a stop message can get in between runs
   const step = () => {
     if (stop || i >= seeds.length) { self.postMessage({ done: true }); return; }
-    try { self.postMessage({ run: playOne(bot, mode, rank, seeds[i]) }); }
-    catch (err) { self.postMessage({ error: String(err && err.message || err) }); }
+    try { self.postMessage({ seed: seeds[i], run: playOne(bot, mode, rank, seeds[i]) }); }
+    catch (err) { self.postMessage({ seed: seeds[i], error: String(err && err.message || err) }); }
     i++; setTimeout(step, 0);
   };
   step();

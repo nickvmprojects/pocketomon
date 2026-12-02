@@ -3,10 +3,10 @@
 import {
   RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, oddsForDay, maxTierForDay,
   price, sellPerCopy, trinketBonus, adjacent, lvMult,
-} from './data.js?v=0.8.5';
-import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.5';
+} from './data.js?v=0.8.6';
+import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.6';
 import { makeRng, hash } from '../rng.js?v=0.7.7';
-import { previewTeam } from './battle.js?v=0.8.5';
+import { previewTeam } from './battle.js?v=0.8.6';
 
 export const rngOf = (run) => makeRng(run.rs);
 const save = (run, r) => { run.rs = r.state(); };

@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0a0a0e">
+<meta name="theme-color" content="#3b2f73">
 <title>Pocketomon · Wildlands</title>
 <meta property="og:title" content="Pocketomon · Wildlands">
-<meta property="og:description" content="64 plain animals on a 3×2 grid. Merge them, evolve them, find a shiny. 30 second brawls.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230a0a0e'/><ellipse cx='50' cy='50' rx='26' ry='34' fill='none' stroke='%237bd389' stroke-width='9'/><ellipse cx='50' cy='50' rx='10' ry='16' fill='%23efe9dc'/></svg>">
-<link rel="preload" href="fonts/anton.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="css/style.css?v=0.8.5">
-<link rel="stylesheet" href="css/wild.css?v=0.8.5">
+<meta property="og:description" content="64 plain animals on a 3×2 grid. Merge them, evolve them, find a shiny. 30 second brawls on a Game Boy Color.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='18' fill='%233b2f73'/><rect x='16' y='14' width='68' height='52' rx='4' fill='%231c1840'/><rect x='24' y='22' width='52' height='36' fill='%23f8f0d8'/><circle cx='70' cy='80' r='7' fill='%23e05030'/></svg>">
+<link rel="preload" href="fonts/PressStart2P.ttf?v=0.8.6" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="css/gbc.css?v=0.8.6">
 </head>
-<body class="wild">
-<div id="app"></div>
+<body class="wild gbc">
+<div class="gb" id="gb">
+  <div class="gb-top"><i class="led" id="led"></i><span>POWER</span><span class="gb-line"></span><button class="labpill hidden" id="labpill" type="button"></button><i class="st r"></i><i class="st y"></i><i class="st g"></i><i class="st b"></i></div>
+  <div class="gb-bezel"><div id="app"></div></div>
+  <div class="gb-label" aria-hidden="true"><i>P</i><i>O</i><i>C</i><i>K</i><i>E</i><i>T</i><i>O</i><i>M</i><i>O</i><i>N</i></div>
+</div>
 <div id="modal" class="hidden"></div>
 <div id="toast"></div>
-<div class="grain" aria-hidden="true"></div>
 <noscript>Pocketomon needs JavaScript.</noscript>
-<script type="module" src="js/wild/ui.js?v=0.8.5"></script>
+<script type="module" src="js/wild/ui.js?v=0.8.6"></script>
 </body>
 </html>

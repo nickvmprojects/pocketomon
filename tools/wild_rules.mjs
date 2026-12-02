@@ -103,4 +103,46 @@ eq(D.teamHp(1), 300, 'hp day 1'); eq(D.teamHp(10), 9100, 'hp day 10'); eq(D.inco
   const tm = (tr) => ({ mons: [{ uid: 1, id: 'wombat', lvl: 1, perm: {}, prog: {}, xtypes: [] }, { uid: 2, id: 'firefly', lvl: 1, perm: {}, prog: {}, xtypes: [] }, null, null, null, null], maxHp: 1000, trinkets: tr, wins: 0, livesLost: 0 });
   eq(B.previewTeam(tm(['prismcollar'])).units[0].dmg - B.previewTeam(tm([])).units[0].dmg, 15, 'prism: 3 types × 5');
 }
+// ---------------------------------------------------------------- v0.8.6 live totals match the engine
+{
+  const L = await import('../js/wild/live.js');
+  const T = (mons, o = {}) => ({ mons: [...mons, null, null, null, null, null, null].slice(0, 6), maxHp: 1e6, trinkets: [], ...o });
+  const pv = (t) => B.previewTeam(t).units;
+  // Golden Eagle: +50 × level × wins (preview damage = base + live total)
+  { const u = pv(T([I('eagle', 2)], { wins: 4 }))[0]; const lt = L.liveTotal({ id: 'eagle', lvl: 2 }, { wins: 4 }); eq(u.dmg - 100, lt.v, 'eagle live total = engine'); eq(lt.v, 400, 'eagle 50×2×4'); }
+  // Hermit Crab: the ally behind gets +0.5% × level × trinkets speed
+  { const tr = ['j_cap', 'j_cap', 'j_spoon', 'j_pebble']; const u = pv(T([I('wombat'), I('hermitcrab', 2)], { trinkets: tr }))[0]; const lt = L.liveTotal({ id: 'hermitcrab', lvl: 2 }, { ntrink: 4 }); eq(u.spd, lt.v, 'hermit crab live total = engine speed'); }
+  // Blue Whale: +160 × level per ally of level 3+ (Chameleon behind doubles it)
+  { const team = [I('wombat', 3), I('whale'), I('tortoise', 3)]; const u = pv(T(team))[1]; const lt = L.liveTotal({ id: 'whale', lvl: 1 }, { team, pos: 1 }); eq(u.dmg - 0, lt.v, 'whale live total = engine'); eq(lt.v, 320, 'whale 2 allies'); }
+  { const team = [I('chameleon'), I('whale'), I('tortoise', 3)]; const u = pv(T(team))[1]; const lt = L.liveTotal({ id: 'whale', lvl: 1 }, { team, pos: 1, om: L.omOf(team, 1) }); eq(u.dmg, lt.v, 'whale with chameleon = engine'); }
+  // Pangolin (battle start): +4 × level per trinket, damage after the battle starts
+  { const tr = ['j_cap', 'j_cap', 'j_spoon']; const r = simulate(T([I('pangolin', 2)], { trinkets: tr }), T([]), { log: true }); eq(r.log[0].s[0].ef[0].split('|')[0] - 200, 24, 'pangolin start bonus'); eq(L.liveTotal({ id: 'pangolin', lvl: 2 }, { ntrink: 3 }).v, 24, 'pangolin live total'); eq(r.log[0].s[0].lt[0].split('|')[0], '+24', 'pangolin battle chip'); }
+  // live totals change mid-battle: Cone Snail shield follows the enemy's poison
+  { const r = simulate(T([I('conesnail')]), T([I('conesnail')]), { log: true }); const f = r.log.find(x => x.s[0].poison > 0); eq(Number(f.s[1].lt[0].split('|')[0]), f.s[0].poison, 'cone snail chip follows enemy poison'); }
+  eq(L.liveTotal({ id: 'cockroach', lvl: 1 }, { zone: 'team', livesLost: 2 }), null, 'cockroach total only in the shop');
+  eq(L.liveTotal({ id: 'cockroach', lvl: 1 }, { zone: 'shop', livesLost: 2 }).v, 60, 'cockroach 30 per life lost');
+}
+// ---------------------------------------------------------------- v0.8.6 battle steps (STEP mode, narrator, big moments)
+{
+  const S = await import('../js/wild/steps.js');
+  const { LIBRARY } = await import('../js/wild/snapdata.js');
+  let fights = 0;
+  for (const d of [3, 8, 14]) for (let k = 0; k < 15; k++) {
+    const pool = LIBRARY[d], a = R.battleTeamFromSnap(pool[k % pool.length]), b = R.battleTeamFromSnap(pool[(k * 5 + 2) % pool.length]);
+    const res = simulate(a, b, { log: true, seed: k });
+    const steps = S.buildSteps(res); fights++;
+    // every event is in exactly one step, in order
+    const all = res.log.flatMap(f => f.ev); eq(steps.reduce((n, sp) => n + sp.ev.length, 0), all.length, 'steps cover every event');
+    // the rebuilt state matches the engine at the end of every frame
+    for (const sp of steps) { const f = res.log[sp.fi]; if (steps.indexOf(sp) === steps.length - 1 || steps[steps.indexOf(sp) + 1].fi0 > sp.fi) for (let s = 0; s < 2; s++) { eq(sp.st[s].hp, f.s[s].hp, 'step hp = frame hp'); eq(sp.st[s].sh, f.s[s].sh, 'step shield = frame shield'); } }
+    // one action per step: no step holds two top-level casts
+    for (const sp of steps) { const tops = sp.ev.filter(e => e.k === 'cast' && !e.trig && !e.start && !(e.rep > 0)).length; if (tops > 1) { console.error('FAIL two actions in one step'); process.exit(1); } }
+    if (res.hp[res.winner === 0 ? 1 : 0] <= 0) eq(steps.filter(s => s.star === 'FINAL BLOW').length, 1, 'one final blow on a K.O.');
+    eq(steps.filter(s => s.star === 'BIG HIT').length <= 1 ? 1 : 0, 1, 'at most one big hit');
+    for (const sp of steps) S.stepText(sp, [a.mons.map(m => (m ? m.id : '')), b.mons.map(m => (m ? m.id : ''))]);
+  }
+  // Multicast is condensed into one line: Dragonfly ×2
+  { const r = simulate(T2([I('dragonfly')]), T2([]), { log: true }); const sp = S.buildSteps(r).find(s => s.kind === 'act'); eq(sp.main.n, 2, 'multicast in one step'); const t = S.stepText(sp, [['DRAGONFLY'], []]); eq(t.line.includes('×2') ? 1 : 0, 1, 'narrator shows ×2: ' + t.line); }
+  function T2(mons) { return { mons: [...mons, null, null, null, null, null, null].slice(0, 6), maxHp: 1e6, trinkets: [] }; }
+}
 console.log(`rules ok: ${ok} checks`);

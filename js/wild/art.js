@@ -1,7 +1,7 @@
 // Wildlands pixel art: every animal is a 20×20 sprite built from simple shapes (an archetype + parameters),
 // then auto-outlined and shaded (light from above). Few pixels, strong silhouettes. Facing right (the front).
 // spritePixels() is pure (used by tools to export a contact sheet); monImg() renders an <img> in the browser.
-import { MON } from './data.js?v=0.8.5';
+import { MON } from './data.js?v=0.8.6';
 
 const N = 20;
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -84,11 +84,11 @@ export const ART = {
 
 // The Legendary Egg: a cream egg with gold and violet speckles, lit from the top left, with a dark outline.
 function eggPixels() {
-  const px = new Array(N * N).fill(null), cx = 9.5, cy = 11, rx = 6.2, ry = 7.6;
+  const px = new Array(N * N).fill(null), ink = new Array(N * N).fill(0), cx = 9.5, cy = 11, rx = 6.2, ry = 7.6;
   const inside = (x, y) => { const dy = (y - cy) / ry, w = rx * (1 - 0.18 * dy); return ((x - cx) / w) ** 2 + dy * dy <= 1; };
   const spots = [[7, 8, 1], [12, 10, 2], [9, 14, 1], [12, 15, 2], [6, 12, 2], [10, 6, 1], [13, 13, 1]];
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-    if (!inside(x, y)) { if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) px[y * N + x] = [24, 18, 14]; continue; }
+    if (!inside(x, y)) { if (inside(x + 1, y) || inside(x - 1, y) || inside(x, y + 1) || inside(x, y - 1)) { px[y * N + x] = [24, 18, 14]; ink[y * N + x] = 1; } continue; }
     const light = (cx - 2 - x) * 0.05 + (cy - 4 - y) * 0.05;
     let c = [236, 222, 186].map(v => Math.max(0, Math.min(255, Math.round(v * (1 + light)))));
     const sp = spots.find(([sx, sy]) => Math.abs(sx - x) + Math.abs(sy - y) <= 0);
@@ -97,7 +97,7 @@ function eggPixels() {
     if ((x - (cx - 2.5)) ** 2 + (y - (cy - 4)) ** 2 < 1.6) c = [255, 250, 232];
     px[y * N + x] = c;
   }
-  return { n: N, px };
+  return { n: N, px, ink };
 }
 export function spritePixels(id, evo) {
   if (id === 'legegg') return eggPixels();
@@ -447,10 +447,10 @@ export function spritePixels(id, evo) {
   const pal = spec.p;
   const base = { m: pal.m, a: pal.a, b: pal.b, c: pal.c, x: pal.x, e: pal.e, k: '#111111', w: '#ffffff' };
   const ol = mix(hex(pal.m), [8, 6, 12], 0.82);
-  const px = new Array(N * N).fill(null);
+  const px = new Array(N * N).fill(null), ink = new Array(N * N).fill(0);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const r = out[y * N + x]; if (!r) continue;
-    if (r === 'o') { px[y * N + x] = ol; continue; }
+    if (r === 'o') { px[y * N + x] = ol; ink[y * N + x] = 1; continue; }
     let c = hex(base[r] || pal.m);
     if (r !== 'e' && r !== 'k' && r !== 'w') {
       const up = get(x, y - 1), dn = get(x, y + 1);
@@ -459,7 +459,44 @@ export function spritePixels(id, evo) {
     }
     px[y * N + x] = c;
   }
-  return { n: N, px };
+  return { n: N, px, ink };
+}
+
+// ---------------------------------------------------------------- Game Boy Color palette (v0.8.6)
+// Every sprite becomes 3 shades + ink, like a GBC cartridge: colours get saturation ×1.35, then k-means picks
+// 3 shades; they are lifted −28 / +4 / +40 (dark, mid, light) and snapped to 15-bit colour (steps of 8).
+// The outline and near-black pixels (eyes) become the ink colour #181818. Pure, so tools can use it too.
+const INK = [24, 24, 24];
+const lumOf = (c) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+function saturate([r, g, b], k) {
+  const l = (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+  return [r, g, b].map(v => Math.max(0, Math.min(255, l + (v - l) * k)));
+}
+const snap15 = (v) => Math.max(0, Math.min(248, Math.round(v / 8) * 8));
+export function gbcPixels({ n, px, ink }) {
+  const out = new Array(px.length).fill(null), pts = [], at = [];
+  px.forEach((c, i) => {
+    if (!c) return;
+    if ((ink && ink[i]) || lumOf(c) < 40) { out[i] = INK; return; }
+    pts.push(saturate(c, 1.35)); at.push(i);
+  });
+  if (!pts.length) return { n, px: out };
+  // k-means (k = 3) seeded with the darkest, median and lightest colours: deterministic
+  const order = pts.map((p, i) => [lumOf(p), i]).sort((a, b) => a[0] - b[0]);
+  const uniq = new Set(pts.map(p => p.map(Math.round).join())).size, k = Math.min(3, uniq);
+  let cen = k === 1 ? [pts[order[0][1]]] : k === 2 ? [pts[order[0][1]], pts[order[order.length - 1][1]]]
+    : [pts[order[0][1]], pts[order[order.length >> 1][1]], pts[order[order.length - 1][1]]];
+  cen = cen.map(c => c.slice());
+  let lab = new Array(pts.length).fill(0);
+  for (let it = 0; it < 10; it++) {
+    lab = pts.map(p => { let b = 0, bd = Infinity; cen.forEach((c, j) => { const d = (p[0] - c[0]) ** 2 + (p[1] - c[1]) ** 2 + (p[2] - c[2]) ** 2; if (d < bd) { bd = d; b = j; } }); return b; });
+    cen = cen.map((c, j) => { const m = pts.filter((_, i) => lab[i] === j); return m.length ? [0, 1, 2].map(ch => m.reduce((a, p) => a + p[ch], 0) / m.length) : c; });
+  }
+  const rank = cen.map((c, j) => [lumOf(c), j]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  const LIFT = k === 1 ? [4] : k === 2 ? [-28, 40] : [-28, 4, 40];
+  const shade = []; rank.forEach((j, r) => { shade[j] = cen[j].map(v => snap15(v + LIFT[r])); });
+  at.forEach((i, q) => { out[i] = shade[lab[q]]; });
+  return { n, px: out };
 }
 
 // ---------------------------------------------------------------- browser rendering (cached data URLs)
@@ -484,8 +521,9 @@ function shinyColor([r, g, b]) {
 export function monUrl(id, evo, shiny) {
   const key = id + (evo ? '*' : '') + (shiny ? '✦' : '');
   if (cache.has(key)) return cache.get(key);
-  let { n, px } = spritePixels(id, evo);
-  if (shiny) px = px.map(c => (c ? shinyColor(c) : c));
+  const sp = spritePixels(id, evo);
+  if (shiny) sp.px = sp.px.map(c => (c ? shinyColor(c) : c));
+  const { n, px } = gbcPixels(sp);
   const cv = document.createElement('canvas'); cv.width = n; cv.height = n;
   const cx = cv.getContext('2d'), im = cx.createImageData(n, n);
   px.forEach((c, i) => { if (!c) return; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; });
