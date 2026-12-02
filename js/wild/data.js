@@ -1,7 +1,7 @@
 // Pocketomon · Region 2 "Wildlands": plain animals. Mechanics and numbers follow the user's region-2 sheet
 // (Pocketomon Region 2 – Mon & Trinket Reference). Names, art and flavor are original.
 // Text templates: {n} scales with level (n × level), {=n} is fixed, {%n} is n × level percent.
-export const VERSION = '0.8.3';
+export const VERSION = '0.8.4';
 export const REGION = { id: 'wild', name: 'Wildlands', tag: 'PLAIN ANIMALS · GRID BRAWLS' };
 
 export const RULES = {
@@ -89,8 +89,8 @@ export const MONS = [
     { shiny: { k: 'stats' }, flavor: 'Looks like a rock. Stings like a decision you regret.' }),
   M('armadillo', 'Armadillo', 1, ['rock'], 10, 6.5, { shield: 120 }, '**On Cast**: −{=20} Shield this battle.',
     { shiny: { k: 'unique', text: 'Only loses 10 Shield per cast.' }, flavor: 'Rolls up. Rolls out. Gets a little tired.', tags: ['cast'] }),
-  M('duckling', 'Duckling', 1, ['water', 'flying'], 10, 6.5, { dmg: 30, heal: 30 }, 'Only needs 2 copies to level up, and every copy after that adds a level. No level cap.',
-    { shiny: { k: 'cd' }, flavor: 'Follows the leader. Then becomes the leader. Then keeps going.' }),
+  M('duckling', 'Duckling', 1, ['water', 'flying'], 10, 6.5, { dmg: 30, heal: 30 }, 'Merges with a copy of its own level (1+1 → 2, 2+2 → 3, ...). No level cap. Each level gives +1 **Multicast** instead of bigger numbers.',
+    { lvlMulti: 1, scale: { dmg: 0, heal: 0 }, shiny: { k: 'cd' }, flavor: 'Follows the leader. Then becomes the leader. Then keeps going.' }),
   M('wasp', 'Wasp', 1, ['bug', 'toxic'], 15, 3.5, { dmg: 2, poison: 2 }, '**On Bought**: **Toxic** animals in the shop get +{1} **Poison** for the rest of the run.',
     { shiny: { k: 'stats' }, flavor: 'Not angry. Just efficient.', tags: ['bought'] }),
   // ---------------- Tier 2 (Uncommon)
@@ -386,6 +386,14 @@ export const BOT_NAMES = ['Ranger Rick', 'Birdwatcher Bo', 'Farmer Fran', 'Keepe
   'Llama Lady Lin', 'Duck Whisperer Dee', 'Mud Racer Max', 'Night Owl Nia', 'Goat Yoga Gil', 'Fisher Fitz', 'Hedgehog Hugh', 'Ferret Fiona', 'Possum Paul', 'Crab Queen Cora', 'Gecko Greg'];
 
 export const CHANGELOG = [
+  { v: '0.8.4', date: 'Dec 2026', notes: [
+    'Duckling: merges only with a copy of its own level (1+1 → 2, 2+2 → 3, ...), no cap. Each level gives +1 Multicast instead of bigger numbers, and a common trinket the first time it reaches each level.',
+    'Animal cards have preview tabs: see the next levels and the evolved form before you commit.',
+    'Shinies are recoloured and wear a shimmering foil border.',
+    'The lock now locks the whole shop for the next day. Reroll on a locked shop unlocks it first, so you never reroll by accident.',
+    'Smoother battles: lighter animations, and effects turn down on their own if your phone struggles (switch in the menu).',
+    'The Lab (small link on the title screen): simulate hundreds of runs with casual, tryhard or evolved players and see which builds win.',
+  ] },
   { v: '0.8.3', date: 'Dec 2026', notes: [
     'Golden Eagle: +50 Damage per win (was +60).',
   ] },

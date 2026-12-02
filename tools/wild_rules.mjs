@@ -38,7 +38,10 @@ const lost = (res, side, t) => 1e6 - hpAt(res, side, t).hp;
   for (let k = 0; k < 3; k++) R.addMon(run, R.rollInst(run, 'leveret', r));
   const lv = R.owned(run).filter(o => o.m.id === 'leveret'); eq(lv.length, 1, 'one leveret left'); eq(lv[0].m.lvl, 3, 'two L2 → L3'); eq(lv[0].m.evo ? 1 : 0, 1, 'leveret evolves at L3');
   for (let k = 0; k < 4; k++) R.addMon(run, R.rollInst(run, 'duckling', r));
-  eq(R.owned(run).filter(o => o.m.id === 'duckling')[0].m.lvl, 4, 'duckling 4 copies → L4');
+  eq(R.owned(run).filter(o => o.m.id === 'duckling').length, 1, 'duckling 4 copies → one duck');
+  eq(R.owned(run).filter(o => o.m.id === 'duckling')[0].m.lvl, 3, 'duckling 4 copies → L3 (1+1, 1+1, 2+2)');
+  R.addMon(run, R.rollInst(run, 'duckling', r));
+  eq(R.owned(run).filter(o => o.m.id === 'duckling').map(o => o.m.lvl).sort().join(','), '1,3', '5th copy waits at L1');
 }
 // v0.8.2: multicast repeats On Cast; Goat merges give +1 Multicast per level and +50% Shield per level
 { const r = simulate(team([I('goat', 3), I('tortoise', 1)]), team([]), { log: true });
@@ -61,5 +64,13 @@ eq(D.teamHp(1), 300, 'hp day 1'); eq(D.teamHp(10), 9100, 'hp day 10'); eq(D.inco
   const t = (w) => ({ mons: [null, null, { uid: 1, id: 'eagle', lvl: 2, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: w, livesLost: 0 });
   eq(B.previewTeam(t(4)).units[2].dmg, 50 * 2 + 50 * 2 * 4, 'eagle +50 per win per level');
   eq(Object.keys(simulate(t(4), t(0), { seed: 1 }).out[0].perm).length, 0, 'eagle bonus not saved');
+}
+{ // v0.8.4 Duckling: +1 Multicast per level, numbers stay at level 1; one tier-1 trinket per level-up
+  const p = B.previewTeam({ mons: [null, null, { uid: 1, id: 'duckling', lvl: 4, perm: {}, prog: {}, xtypes: [] }, null, null, null], maxHp: 1000, trinkets: [], wins: 0, livesLost: 0 }).units[2];
+  eq(p.dmg, 30, 'L4 duck dmg stays 30'); eq(p.multi, 4, 'L4 duck multicast 4');
+  const run = R.newRun('normal', 8); R.chooseEvent(run, 0); const r = makeRng(3);
+  for (let k = 0; k < 8; k++) R.addMon(run, R.rollInst(run, 'duckling', r));
+  eq(R.owned(run).filter(o => o.m.id === 'duckling')[0].m.lvl, 4, '8 copies → L4');
+  eq(run.giftQueue.length, 3, 'L4 duck = 3 trinkets'); eq(run.giftQueue.filter(q => q.tier === 1).length, 3, 'duck gifts are tier 1');
 }
 console.log(`rules ok: ${ok} checks`);

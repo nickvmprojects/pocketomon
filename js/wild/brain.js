@@ -2,10 +2,10 @@
 // Every buy, gift, event pick and layout is tested against a small panel of strong opponents for that day,
 // aiming at the shortest kill time. The genome supplies what simulation can't see: long-term plans
 // (which animals to collect for merges/synergies, how much to reroll, how much gold to keep).
-import { MON, MONS, TRINKET, RULES } from '../js/wild/data.js';
-import * as R from '../js/wild/run.js';
-import { simulate } from '../js/wild/battle.js';
-import { hasType } from '../js/wild/abil.js';
+import { MON, MONS, TRINKET, RULES } from './data.js?v=0.8.4';
+import * as R from './run.js?v=0.8.4';
+import { simulate } from './battle.js?v=0.8.4';
+import { hasType, typesOf } from './abil.js?v=0.8.4';
 
 export const ARCHES = ['rock', 'toxic', 'fire', 'water', 'grass', 'bug', 'ghost', 'flying', 'dragon', 'brawler', 'hoarder', 'duck', 'none'];
 // extra plans the type list misses (the user's expected power pairs are seeded on purpose)
@@ -203,3 +203,20 @@ export function daySmart(run, g, panel, r) {
   return shopSmart(run, g, panel, r);
 }
 export { hasType };
+
+// ------------------------------------------------------------------ build labels (Lab report, meta report)
+// A team gets every tag that fits: engines first, then a dominant type (3+ animals of it).
+export function buildTags(team, trinkets = []) {
+  const t = team.filter(Boolean), ids = t.map(m => m.id), n = (id) => ids.filter(x => x === id).length;
+  const ty = (k) => t.filter(m => typesOf(m).includes(k)).length, out = [];
+  const duck = t.find(m => m.id === 'duckling'); if (duck && duck.lvl >= 3) out.push('Big Duckling');
+  if (n('eagle') >= 2) out.push('Eagle stack');
+  if (trinkets.length >= 25) out.push('Trinket hoard');
+  if (ids.includes('goat') && ty('rock') >= 2) out.push('Goat + Rock');
+  if (ty('toxic') >= 3 || n('conesnail') >= 2) out.push('Poison');
+  if (t.find(m => m.id === 'mantis' && m.lvl >= 4)) out.push('Mantis climb');
+  const types = ['rock', 'fire', 'water', 'grass', 'bug', 'ghost', 'flying', 'dragon', 'brawler', 'hoarder'];
+  let best = null, bc = 2; for (const k of types) { const c = ty(k); if (c > bc) { bc = c; best = k; } }
+  if (best && !(best === 'toxic')) out.push(best[0].toUpperCase() + best.slice(1) + ' team');
+  return out.length ? out : ['Mixed'];
+}

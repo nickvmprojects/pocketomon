@@ -22,7 +22,7 @@ function check(run) {
   const c = {};
   for (const { m } of all) if (m.lvl === 1) c[m.id] = (c[m.id] || 0) + 1;
   for (const [id, n] of Object.entries(c)) if (n >= R.copiesNeeded(run, { id, xtypes: [] }) && id !== 'duckling') fail(run, `unmerged ${id} x${n}`);
-  if (all.filter(o => o.m.id === 'duckling').length > 1) fail(run, 'two ducklings');
+  { const dl = all.filter(o => o.m.id === 'duckling').map(o => o.m.lvl); if (new Set(dl).size !== dl.length) fail(run, 'two same-level ducklings'); }
   for (const id of new Set(run.trinkets)) if (TRINKET[id].unique && run.trinkets.filter(x => x === id).length > 1) fail(run, 'unique twice ' + id);
 }
 for (let k = 0; k < RUNS; k++) {

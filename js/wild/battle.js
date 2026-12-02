@@ -2,8 +2,8 @@
 // Clock ticks every 0.1s: cooldowns charge, ready animals cast in slot order (slot 0 player, slot 0 opponent,
 // slot 1 player, ...). Burn ticks every 0.5s (deals its stacks, then loses 1). Poison ticks every 1s (never fades).
 // Both hit Shield first. Grid: slot = row × 3 + column; column 2 is the front.
-import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.3';
-import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.3';
+import { MON, RULES, TRINKET, TRINKETS, JUNK, AT, adjacent, colOf, rowOf, TOP_MIDDLE, lvMult, castMult, lvGrant, trinketBonus } from './data.js?v=0.8.4';
+import { VICTORY, BOUGHT, hasType, isEvo, typesOf } from './abil.js?v=0.8.4';
 import { makeRng } from '../rng.js?v=0.7.7';
 
 const DT = 0.1, TPS = 10;

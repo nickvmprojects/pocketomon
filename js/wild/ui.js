@@ -1,14 +1,15 @@
 // Pocketomon · Wildlands UI (region 2). Same app conventions as the Rift: taps only select, moving/buying/selling
 // is drag-only (plus the Buy/Sell buttons in the details sheet). Separate saves, rank and opponents.
-import * as D from './data.js?v=0.8.3';
-import * as R from './run.js?v=0.8.3';
-import { simulate, previewTeam } from './battle.js?v=0.8.3';
-import { monImg } from './art.js?v=0.8.3';
-import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.3';
-import { LIBRARY } from './snapdata.js?v=0.8.3';
+import * as D from './data.js?v=0.8.4';
+import * as R from './run.js?v=0.8.4';
+import { simulate, previewTeam } from './battle.js?v=0.8.4';
+import { monImg } from './art.js?v=0.8.4';
+import { isEvo, evoProgress, typesOf } from './abil.js?v=0.8.4';
+import { LIBRARY } from './snapdata.js?v=0.8.4';
 import { IC } from '../icons.js?v=0.7.7';
 import { sfx, unlock as unlockAudio, setMuted } from '../sfx.js?v=0.7.7';
-import { FxLayer } from '../fx.js?v=0.7.7';
+import { FxLayer } from '../fx.js?v=0.8.4';
+import { renderLab } from './lab.js?v=0.8.4';
 
 const { MON, TYPES, RULES, TRINKET } = D;
 const $app = document.getElementById('app'), $modal = document.getElementById('modal'), $toast = document.getElementById('toast');
@@ -22,7 +23,8 @@ let run = load(KEY_RUN);
 if (run && run.v !== 1) run = null;
 let prof = Object.assign({ rank: 0, peakRank: 0, runs: 0, champs: 0, bestWins: 0, speed: 2, seen: '', mute: !!(load('pocketomon.profile.v1') || {}).mute, caught: [], spotted: [], bestKO: null }, load(KEY_PROF) || {});
 setMuted(prof.mute);
-let ui = { screen: run && run.phase !== 'over' ? 'run' : 'title', sel: null, pending: null, battle: null, dexTier: 1 };
+document.body.classList.toggle('lowfx', !!prof.lowfx);
+let ui = { screen: run && run.phase !== 'over' ? 'run' : 'title', sel: null, pending: null, battle: null, dexTier: 1, lowfx: !!prof.lowfx };
 const saveRun = () => store(KEY_RUN, run), saveProf = () => store(KEY_PROF, prof);
 const esc = (s) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (n) => (Math.abs(n) >= 100 ? Math.round(n) : Math.abs(n) >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
@@ -114,7 +116,7 @@ function permLines(m) {
   return out.length ? `<div class="srcs"><span class="b1">💪 Earned: ${out.join(' · ')}</span></div>` : '';
 }
 function mergeNote(m) {
-  if (m.id === 'duckling') return m.lvl === 1 ? 'Buy 1 more copy → level 2. Every copy after that adds a level.' : 'Every new copy adds a level. No cap.';
+  if (m.id === 'duckling') return `Merge with another level ${m.lvl} Duckling → level ${m.lvl + 1} (+1 Multicast). No cap.`;
   const need = R.copiesNeeded(run, m);
   if (m.lvl === 1) return `Merge ${need} copies → level 2 (numbers ×2).`;
   if (m.lvl === 2) return 'Merge with another level 2 → level 3 (numbers ×3).';
@@ -128,31 +130,46 @@ function detail(m, ctx) {
   if (ctx.zone === 'shop') {
     const price = R.offerPrice(run, ctx.i);
     const copies = R.owned(run).filter(o => o.m.id === m.id && o.m.lvl === 1).length, need = R.copiesNeeded(run, m);
-    if (m.id === 'duckling' && R.owned(run).some(o => o.m.id === 'duckling')) note = '<div class="note good">You own a Duckling: buying this levels it up!</div>';
+    if (m.id === 'duckling' && R.owned(run).some(o => o.m.id === 'duckling' && o.m.lvl === m.lvl)) note = `<div class="note good">You own a level ${m.lvl} Duckling: buying this merges them!</div>`;
+    else if (m.id === 'duckling' && R.owned(run).some(o => o.m.id === 'duckling')) note = `<div class="note">Ducklings only merge with the same level. You'll need another level ${m.lvl}.</div>`;
     else if (copies >= need - 1) note = `<div class="note good">You own ${copies}: buying this merges them into level 2!</div>`;
     else if (copies) note = `<div class="note">You own ${copies}. Get ${need} to merge into level 2.</div>`;
     btns = `<button class="primary" data-act="buy" ${run.gold < price ? 'disabled' : ''}>Buy · <span class="g">${IC.coin}${price}</span></button>
-      <button data-act="lock">${ctx.locked ? IC.unlock + ' Unlock' : IC.lock + ' Lock for next day'}</button>`;
+      <button data-act="lock">${run.shopLocked ? IC.unlock + ' Unlock shop' : IC.lock + ' Lock shop'}</button>`;
   } else if ((ctx.zone === 'team' || ctx.zone === 'bench') && !ctx.info) {
     btns = `<button data-act="sell">${IC.trash} Sell · <span class="g">+${R.sellValue(run, m)}</span></button>`;
     note = `<div class="note dim">${mergeNote(m)}</div>`;
   }
   const unknown = ctx.zone === 'dex' && !caught.has(m.id);
   const ep = evoProgress(m);
-  const evoBlock = def.evo ? (isEvo(m)
-    ? `<div class="trigline evo"><i>🧬</i><span><b>Evolved into ${esc(def.evo.name)}</b>: ${kwHtml(tpl(def.evo.text, lvl))}</span></div>`
-    : `<div class="trigline evo dimmed"><i>🧬</i><span>Evolves into <b>${esc(def.evo.name)}</b>${ep && ctx.zone !== 'dex' ? ` (${ep.have}/${ep.need} ${ep.unit})` : ''}: ${kwHtml(tpl(def.evo.text, lvl))}</span></div>`) : '';
   const shinyBlock = `<div class="trigline shinyl ${m.shiny ? '' : 'dimmed'}"><i>✦</i><span>${m.shiny ? '<b>Shiny</b>' : 'If shiny'}: ${esc(D.shinyText(def))}</span></div>`;
-  return `<div class="detail wdetail ${ctx.sheet ? 'sheet' : ''} ${ctx.zone === 'shop' ? 'top' : ''} ${unknown ? 'unknown' : ''}" style="${typeStyle(m)}">
-    ${ctx.sheet ? `<button class="sheetx icon" data-act="${ctx.zone === 'battle' ? 'bclose' : 'deselect'}">${IC.close}</button>` : ''}
-    <div class="d-head"><div class="d-art">${monImg(m)}</div>
-      <div class="d-id"><div class="d-coord">${typesOf(m).map(k => `${TYPES[k].icon} ${TYPES[k].name}`).join(' · ')}</div>
-      <div class="d-name">${esc(nameOf(m))} ${ctx.zone === 'dex' ? '' : `<span class="lvtxt">${stars(lvl)}</span>`}${m.shiny ? ' <span class="shinytxt">✦ SHINY</span>' : ''}</div>
-      <div class="d-meta"><span class="tierpill t${def.tier}">Tier ${def.tier}</span> <span class="num">⏱ ${fmt(e.cd || def.cd)}s</span>${e.spd ? ` <span class="b1">+${fmt(e.spd)}% speed</span>` : ''} <span class="num">${IC.coin}${def.cost}</span></div></div></div>
+  // one pane per preview: now, the next levels, and the evolved form; tabs switch panes (action "pv")
+  const pane = (pm, pe, pv) => {
+    const L = pm.lvl || 1;
+    const evoBlock = def.evo ? (isEvo(pm)
+      ? `<div class="trigline evo"><i>🧬</i><span><b>Evolved into ${esc(def.evo.name)}</b>: ${kwHtml(tpl(def.evo.text, L))}</span></div>`
+      : `<div class="trigline evo dimmed"><i>🧬</i><span>Evolves into <b>${esc(def.evo.name)}</b>${ep && ctx.zone !== 'dex' ? ` (${ep.have}/${ep.need} ${ep.unit})` : ''}: ${kwHtml(tpl(def.evo.text, L))}</span></div>`) : '';
+    return `<div class="pvpane" data-pv="${pv}" ${pv ? 'hidden' : ''}>
+    <div class="d-head"><div class="d-art">${monImg(pm)}</div>
+      <div class="d-id"><div class="d-coord">${typesOf(pm).map(k => `${TYPES[k].icon} ${TYPES[k].name}`).join(' · ')}</div>
+      <div class="d-name">${esc(nameOf(pm))} ${ctx.zone === 'dex' && !pv ? '' : `<span class="lvtxt">${stars(L)}</span>`}${pm.shiny ? ' <span class="shinytxt">✦ SHINY</span>' : ''}</div>
+      <div class="d-meta"><span class="tierpill t${def.tier}">Tier ${def.tier}</span> <span class="num">⏱ ${fmt(pe.cd || def.cd)}s</span>${pe.spd ? ` <span class="b1">+${fmt(pe.spd)}% speed</span>` : ''} <span class="num">${IC.coin}${def.cost}</span></div></div></div>
     ${unknown ? '<div class="note">Not caught yet: own one in a run to add it to your Wilddex.</div>' : ''}
-    <div class="castl">${castLine(m, e)}</div>
-    ${def.text ? `<div class="desc">${kwHtml(tpl(def.text, lvl))}</div>` : ''}
-    ${evoBlock}${shinyBlock}
+    <div class="castl">${castLine(pm, pe)}</div>
+    ${def.text ? `<div class="desc">${kwHtml(tpl(def.text, L))}</div>` : ''}
+    ${evoBlock}</div>`;
+  };
+  const prevE = (pm) => ({ ...baseOf(pm), multi: (def.cast.multi || 1) + (def.lvlMulti ? (pm.lvl || 1) - 1 : 0) });
+  const tabs = [[ctx.zone === 'dex' ? 'Lv 1' : 'Now', m, e]];
+  const top = m.id === 'duckling' ? lvl + 2 : 3;
+  for (let L = lvl + 1; L <= top; L++) { const pm = { ...m, lvl: L, perm: {} }; tabs.push([`Lv ${L}`, pm, prevE(pm)]); }
+  if (def.evo && !isEvo(m)) { const pm = { ...m, evo: true, perm: {}, lvl: def.evo.when === 'lvl3' ? Math.max(lvl, 3) : lvl }; tabs.push(['Evo 🧬', pm, prevE(pm)]); }
+  const tabRow = tabs.length > 1 && !unknown && ctx.zone !== 'battle' ? `<div class="pvtabs">${tabs.map(([t], k) => `<button class="${k ? '' : 'sel'}" data-act="pv" data-pv="${k}">${t}</button>`).join('')}</div>` : '';
+  const panes = (unknown ? tabs.slice(0, 1) : tabs).map(([, pm, pe], k) => pane(pm, pe, k)).join('');
+  return `<div class="detail wdetail ${m.shiny ? 'isshiny' : ''} ${ctx.sheet ? 'sheet' : ''} ${ctx.zone === 'shop' ? 'top' : ''} ${unknown ? 'unknown' : ''}" style="${typeStyle(m)}">
+    ${ctx.sheet ? `<button class="sheetx icon" data-act="${ctx.zone === 'battle' ? 'bclose' : 'deselect'}">${IC.close}</button>` : ''}
+    ${tabRow}${panes}
+    ${shinyBlock}
     ${ctx.zone !== 'dex' ? permLines(m) : ''}
     <div class="flavor">${esc(def.flavor || '')}</div>${note}
     ${btns ? `<div class="btns">${btns}</div>` : ''}</div>`;
@@ -190,6 +207,7 @@ function render() {
   computePreview();
   if (ui.battle) return;
   if (ui.screen === 'dex') return renderDex();
+  if (ui.screen === 'lab') return renderLab($app, () => { ui.screen = 'title'; render(); });
   if (ui.screen === 'title' || !run) return renderTitle();
   if (run.phase === 'over') return renderOver();
   discover();
@@ -290,7 +308,7 @@ function renderTitle() {
         <button class="big ranked" data-act="new" data-mode="ranked" style="--rc:${rk.color}">Ranked ${rk.icon}</button></div>
       <div class="btnrow"><button data-act="help">${IC.book}<span>How to play</span></button><button data-act="dex">${IC.grid}<span>Wilddex</span></button><button data-act="news">${IC.spark}<span>What's new</span>${seenNew ? '' : '<span class="dot"></span>'}</button></div>
     </div>
-    <div class="t-foot"><button class="icon snd" data-act="mute" aria-label="Sound">${prof.mute ? IC.soundOff : IC.soundOn}</button><span class="ver">Wildlands · v${D.VERSION}</span></div></div>`;
+    <div class="t-foot"><button class="icon snd" data-act="mute" aria-label="Sound">${prof.mute ? IC.soundOff : IC.soundOn}</button><span class="ver">Wildlands · v${D.VERSION} · <button class="lablink" data-act="lab">lab</button></span></div></div>`;
 }
 function renderEvent() {
   const ev = run.event, pend = ui.pending !== null ? ev.choices[ui.pending] : null;
@@ -331,7 +349,7 @@ function renderShop() {
   const rc = R.rerollCostNow(run), freeR = run.freeRerolls + run.rerollBank;
   const gp = giftPanel();
   const ownTag = (m) => {
-    if (m.id === 'duckling') return R.owned(run).some(o => o.m.id === 'duckling') ? 'MERGE ▲' : '';
+    if (m.id === 'duckling') return R.owned(run).some(o => o.m.id === 'duckling' && o.m.lvl === m.lvl) ? 'MERGE ▲' : '';
     const n = R.owned(run).filter(x => x.m.id === m.id && x.m.lvl === 1).length;
     return n ? (n >= R.copiesNeeded(run, m) - 1 ? 'MERGE ▲' : `own ${n}`) : '';
   };
@@ -349,7 +367,9 @@ function renderShop() {
   </main>${gp}
   ${selM ? detail(selM, ctx) : ''}
   <footer class="actionbar" id="actionbar">
-    <button class="reroll" data-act="reroll" ${run.gold < rc ? 'disabled' : ''}>${IC.dice}<span>${rc ? `Reroll <b class="g">${IC.coin}${rc}</b>` : `Free reroll <b>${freeR}</b>`}</span></button>
+    <button class="icon shoplock ${run.shopLocked ? 'on' : ''}" data-act="lock" aria-label="${run.shopLocked ? 'Unlock shop' : 'Lock shop'}">${run.shopLocked ? IC.lock : IC.unlock}</button>
+    ${run.shopLocked ? `<button class="reroll locked" data-act="reroll">${IC.unlock}<span>Unlock shop</span></button>`
+      : `<button class="reroll" data-act="reroll" ${run.gold < rc ? 'disabled' : ''}>${IC.dice}<span>${rc ? `Reroll <b class="g">${IC.coin}${rc}</b>` : `Free reroll <b>${freeR}</b>`}</span></button>`}
     <button class="primary fightbtn" data-act="battle" ${gp ? 'disabled' : ''}>${IC.fight}<span>Battle</span></button>
   </footer>`;
 }
@@ -409,6 +429,7 @@ function menuHtml() {
   return `<div class="kick">DAY ${run.day} · ${run.mode.toUpperCase()}</div><h2>Menu</h2><div class="menu">
     <button data-act="help">${IC.book} How to play</button><button data-act="dex">${IC.grid} Wilddex</button>
     <button data-act="mute">${prof.mute ? IC.soundOff + ' Sound is off' : IC.soundOn + ' Sound is on'}</button>
+    <button data-act="fxmode">✨ Battle effects: <b>${ui.lowfx ? 'Light' : 'Full'}</b></button>
     <button data-act="title">${IC.back} Back to title (run is saved)</button><button class="danger" data-act="abandon">Abandon run</button></div>
     <h3>Trinkets</h3>${run.trinkets.length ? [...new Set(run.trinkets)].map(t => { const n = run.trinkets.filter(x => x === t).length, T = TRINKET[t]; return `<p>${T.icon} <b>${esc(T.name)}</b>${n > 1 ? ` ×${n}` : ''} <span class="ttier t${T.tier}">${D.TIER_NAMES[T.tier]}</span>: ${esc(T.desc)}</p>`; }).join('') : '<p class="dim">None yet.</p>'}
     ${run.trainers.length ? `<h3>Trainer${run.trainers.length > 1 ? 's' : ''}</h3>${run.trainers.map(id => `<p>${D.TRAINER[id].face} <b>${D.TRAINER[id].name}</b>: ${D.TRAINER[id].perk}</p>`).join('')}` : ''}`;
@@ -431,6 +452,13 @@ function tapSlot(zone, i) {
   render();
 }
 const actions = {
+  lab() { ui.screen = 'lab'; sfx.tap(); render(); },
+  fxmode() { setLowFx(!ui.lowfx); sfx.tap(); if (!$modal.classList.contains('hidden')) modal(menuHtml()); },
+  pv(a) { // level / evolution preview tabs on the detail card
+    const box = a.closest('.detail'); if (!box) return;
+    box.querySelectorAll('.pvtabs button').forEach(x => x.classList.toggle('sel', x === a));
+    box.querySelectorAll('.pvpane').forEach(x => { x.hidden = x.dataset.pv !== a.dataset.pv; });
+  },
   continue() { ui.screen = 'run'; render(); },
   toRift(el, e) { try { localStorage.setItem('pocketomon.region', 'rift'); } catch { /* */ } location.href = './?rift=1'; },
   splash() { splashI++; const el = document.querySelector('.splash'); if (el) el.textContent = SPLASHES[splashI % SPLASHES.length]; sfx.tap(); },
@@ -461,9 +489,9 @@ const actions = {
   },
   cancelpick() { ui.pending = null; render(); },
   buy() { const res = R.buy(run, ui.sel.i); toast(res.msg); if (res.ok) { ui.sel = res.at || null; saveRun(); sfx.buy(); } render(); },
-  lock() { R.toggleLock(run, ui.sel.i); saveRun(); sfx.tap(); render(); },
+  lock() { R.toggleLock(run); saveRun(); sfx.tap(); toast(run.shopLocked ? 'Shop locked: it carries over to tomorrow' : 'Shop unlocked'); render(); },
   sell() { const res = R.sell(run, ui.sel.zone, ui.sel.i); toast(res.msg); ui.sel = null; saveRun(); sfx.sell(); render(); },
-  reroll() { const res = R.reroll(run); if (!res.ok) return toast(res.msg); if (ui.sel && ui.sel.zone === 'shop') ui.sel = null; saveRun(); sfx.reroll(); render(); document.querySelectorAll('.zone.shop .card').forEach((c, i) => { c.style.animationDelay = (i * 35) + 'ms'; c.classList.add('flip'); }); },
+  reroll() { const res = R.reroll(run); if (!res.ok) return toast(res.msg); if (res.unlocked) { saveRun(); sfx.tap(); toast('Shop unlocked. Tap again to reroll.'); return render(); } if (ui.sel && ui.sel.zone === 'shop') ui.sel = null; saveRun(); sfx.reroll(); render(); document.querySelectorAll('.zone.shop .card').forEach((c, i) => { c.style.animationDelay = (i * 35) + 'ms'; c.classList.add('flip'); }); },
   battle() {
     if (!run.team.some(Boolean)) return toast('Put at least one animal on your team!');
     if (R.currentGift(run)) return toast('Pick your gift first!');
@@ -536,7 +564,7 @@ function canDrop(src, z, i) {
   if (src.zone === 'shop') {
     const m = slotsOf(z)[i], o = run.shop[src.i].mon;
     if (!m) return true;
-    if (o.id === 'duckling') return m.id === 'duckling';
+    if (o.id === 'duckling') return m.id === 'duckling' && m.lvl === o.lvl;
     return m.id === o.id && m.lvl === 1 && R.owned(run).filter(x => x.m.id === o.id && x.m.lvl === 1).length >= R.copiesNeeded(run, o) - 1;
   }
   return !(src.zone === z && src.i === i);
@@ -644,7 +672,7 @@ function bSide(snap, side, title) {
   const hp = `<div class="hpwrap" id="hp${side}"><div class="hpbar"><div class="hpghost"></div><div class="hpfill"></div><div class="shfill"></div><div class="hpticks"></div></div></div>`;
   const chips = `<div class="schips" id="sc${side}"></div>`;
   const grid = `<div class="brow wrow">${[0, 1, 2, 3, 4, 5].map(i => { const m = snap.team[i]; return m ? `<div class="bmon wbm ${i % 3 === 2 ? 'front' : ''} ${m.shiny ? 'shiny' : ''}" id="bm${side}${i}" data-bs="${side}" data-bp="${i}" style="${typeStyle(m)}">
-    <div class="art">${monImg(m)}</div><span class="lvtag l${Math.min(3, m.lvl)}">${stars(m.lvl)}</span><span class="dm num"></span><div class="cd"><div></div></div></div>` : '<div class="bmon wbm none"></div>'; }).join('')}</div>`;
+    <div class="art">${monImg(m)}</div><i class="fov"></i><span class="lvtag l${Math.min(3, m.lvl)}">${stars(m.lvl)}</span><span class="dm num"></span><div class="cd"><div></div></div></div>` : '<div class="bmon wbm none"></div>'; }).join('')}</div>`;
   return `<div class="bside ${side ? 'opp' : 'me'}">${side ? head + hp + chips + grid : grid + chips + hp + head}</div>`;
 }
 function vsRow(snap) { return `<div class="vs-row">${snap.team.map(m => m ? `<div class="vs-m" style="${typeStyle(m)}">${monImg(m)}</div>` : '<div class="vs-m none"></div>').join('')}</div>`; }
@@ -665,8 +693,11 @@ function buildBattle() {
         <div class="vs-sub">${otr.map(t => esc(t.name)).join(' & ')}${otr.length ? ' · ' : ''}${b.opp.wins}W-${b.opp.losses}L · ${IC.bolt}${b.opp.power}</div>${vsRow(b.opp)}</div>
       <div class="vs-mid"><div class="vs-line"></div><div class="cd-n" id="cdn">3</div><div class="vs-line"></div></div>
       <div class="vs-side me">${vsRow(b.me)}<div class="vs-name">YOU</div><div class="vs-sub">${IC.bolt}${b.me.power}</div></div></div></div>`;
-  b.fx = new FxLayer($('fxc')); b.cd = 3; b.cdShown = 3; sfx.count(3); markSpeed();
-  applyState(b.res.log[0]); handleEvents(b.res.log[0].ev);
+  b.fx = new FxLayer($('fxc'), { max: ui.lowfx ? 50 : 110, dpr: ui.lowfx ? 1 : 1.5 }); b.cd = 3; b.cdShown = 3; sfx.count(3); markSpeed();
+  applyState(b.res.log[0]);
+  // measure every effect anchor once, before any shake, so the fight itself never reads layout
+  for (let s = 0; s < 2; s++) { rel(battleRefs().s[s].bar); rel($('hn' + s)); for (let i = 0; i < 6; i++) { const el = $(`bm${s}${i}`); if (el) rel(el); } }
+  handleEvents(b.res.log[0].ev);
 }
 function markSpeed() { const el = $('spd2'); if (el) el.classList.toggle('sel', ui.battle.speed === 2); }
 function stepBattle(ts) {
@@ -684,8 +715,10 @@ function stepBattle(ts) {
   if (b.paused || performance.now() < b.hold) { requestAnimationFrame(stepBattle); return; }
   b.pt += dtReal * b.speed;
   const log = b.res.log; let lastF = null;
-  while (b.fi < log.length && log[b.fi].t <= b.pt) { lastF = log[b.fi]; applyState(lastF); handleEvents(lastF.ev); b.fi++; if (performance.now() < b.hold) break; }
+  // events for every log step, but the screen is written once per animation frame
+  while (b.fi < log.length && log[b.fi].t <= b.pt) { lastF = log[b.fi]; b.frame = lastF; handleEvents(lastF.ev); b.fi++; if (performance.now() < b.hold) break; }
   if (lastF) applyState(lastF);
+  perfWatch(dtReal);
   chainTick();
   if (b.fi >= log.length) { b.done = true; koSequence(); return; }
   requestAnimationFrame(stepBattle);
@@ -697,51 +730,85 @@ function skipBattle() {
   for (const f of log) for (const e of f.ev) if (e.k === 'dmg' && e.kind !== 'sudden') b.total[1 - e.s] += e.v;
   applyState(log[log.length - 1]); koSequence(true);
 }
+function battleRefs() { // DOM lookups once per battle
+  const b = ui.battle; if (b.refs) return b.refs;
+  const side = (s) => { const w = $('hp' + s); return { w, fill: w.querySelector('.hpfill'), ghost: w.querySelector('.hpghost'), sh: w.querySelector('.shfill'), bar: w.querySelector('.hpbar'), hn: $('hn' + s), sc: $('sc' + s), pot: $('pot' + s),
+    u: [0, 1, 2, 3, 4, 5].map(i => { const el = $(`bm${s}${i}`); return el ? { el, cd: el.querySelector('.cd div'), lt: el.querySelector('.lvtag'), dm: el.querySelector('.dm'), fov: el.querySelector('.fov') } : null; }) }; };
+  b.refs = { tm: $('timer'), s: [side(0), side(1)], last: {} };
+  return b.refs;
+}
+function setW(el, key, v, last) { if (last[key] !== v) { last[key] = v; el.style.width = v; } }
+function setT(el, key, v, last, html) { if (last[key] !== v) { last[key] = v; if (html) el.innerHTML = v; else el.textContent = v; } }
+function setC(el, key, cls, on, last) { if (last[key] !== on) { last[key] = on; el.classList.toggle(cls, on); } }
 function applyState(f) {
-  const b = ui.battle; b.frame = f;
+  const b = ui.battle; b.frame = f; const R0 = battleRefs(), L = R0.last;
   if (b.insp && (!b.inspT || performance.now() - b.inspT > 250)) { b.inspT = performance.now(); renderInsp(true); }
-  const tm = $('timer'), left = Math.max(0, RULES.battleSeconds - f.t);
-  tm.textContent = f.t > RULES.battleSeconds ? `+${(f.t - RULES.battleSeconds).toFixed(1)}` : left.toFixed(1);
-  tm.classList.toggle('sd', f.t > RULES.battleSeconds);
+  const left = Math.max(0, RULES.battleSeconds - f.t);
+  setT(R0.tm, 'tm', f.t > RULES.battleSeconds ? `+${(f.t - RULES.battleSeconds).toFixed(1)}` : left.toFixed(1), L);
+  setC(R0.tm, 'tmsd', 'sd', f.t > RULES.battleSeconds, L);
   for (let s = 0; s < 2; s++) {
-    const st = f.s[s], max = st.max, w = $('hp' + s), pct = Math.max(0, st.hp / max * 100);
-    w.querySelector('.hpfill').style.width = pct + '%'; w.querySelector('.hpghost').style.width = pct + '%';
-    w.querySelector('.shfill').style.width = Math.min(100, st.sh / max * 100) + '%';
-    $('hn' + s).innerHTML = `${Math.max(0, Math.ceil(st.hp))}${st.sh > 0.5 ? `<small>+${Math.round(st.sh)}</small>` : ''}`;
-    w.classList.toggle('low', st.hp / max < 0.3);
+    const st = f.s[s], max = st.max, r = R0.s[s], pct = Math.max(0, st.hp / max * 100).toFixed(1) + '%';
+    setW(r.fill, 'f' + s, pct, L); setW(r.ghost, 'g' + s, pct, L);
+    setW(r.sh, 's' + s, Math.min(100, st.sh / max * 100).toFixed(1) + '%', L);
+    setT(r.hn, 'hn' + s, `${Math.max(0, Math.ceil(st.hp))}${st.sh > 0.5 ? `<small>+${Math.round(st.sh)}</small>` : ''}`, L, true);
+    setC(r.w, 'low' + s, 'low', st.hp / max < 0.3, L);
     const chips = [];
     if (st.burn >= 1) chips.push(`🔥${fmt(st.burn)}`);
     if (st.poison > 0) chips.push(`☠️${fmt(st.poison)}`);
-    const sc = chips.map(c => `<span class="schip">${c}</span>`).join(''), scEl = $('sc' + s);
-    if (scEl.dataset.h !== sc) { scEl.innerHTML = sc; scEl.dataset.h = sc; }
+    setT(r.sc, 'sc' + s, chips.map(c => `<span class="schip">${c}</span>`).join(''), L, true);
     st.ch.forEach((c, i) => {
-      const el = $(`bm${s}${i}`); if (!el) return;
-      el.querySelector('.cd div').style.width = (c * 100) + '%';
-      el.classList.toggle('ready', c > 0.85); el.classList.toggle('kod', !!st.ko[i]);
-      const lt = el.querySelector('.lvtag'); if (lt && lt.dataset.l !== String(st.lv[i])) { lt.dataset.l = st.lv[i]; lt.textContent = stars(st.lv[i]); }
+      const u = r.u[i]; if (!u) return;
+      setW(u.cd, `cd${s}${i}`, Math.round(c * 100) + '%', L);
+      setC(u.el, `rd${s}${i}`, 'ready', c > 0.85, L); setC(u.el, `ko${s}${i}`, 'kod', !!st.ko[i], L);
+      if (u.lt) setT(u.lt, `lt${s}${i}`, stars(st.lv[i]), L);
       const dmv = st.dm[i];
-      if (dmv !== b.lastDm[s][i]) { b.lastDm[s][i] = dmv; const d = el.querySelector('.dm'); if (d) { d.textContent = dmv > 0 ? dmv : ''; d.classList.remove('bump'); void d.offsetWidth; d.classList.add('bump'); } }
+      if (dmv !== b.lastDm[s][i]) { b.lastDm[s][i] = dmv; if (u.dm) { u.dm.textContent = dmv > 0 ? dmv : ''; anim(u.dm, [{ transform: 'scale(1)' }, { transform: 'scale(1.35)', offset: 0.4 }, { transform: 'scale(1)' }], 250); } }
     });
-    const pe = $('pot' + s); if (pe) pe.textContent = Math.round(b.total[s]);
+    if (r.pot) setT(r.pot, 'pot' + s, String(Math.round(b.total[s])), L);
   }
 }
-function rel(el, fx = 0.5, fy = 0.5) { const L = $('stage').getBoundingClientRect(), r = el.getBoundingClientRect(); return [r.left - L.left + r.width * fx, r.top - L.top + r.height * fy]; }
+// Animations through the Web Animations API: restarting them needs no forced layout, and transform/opacity run on the GPU.
+function anim(el, kf, ms) { if (!el || !el.animate || ui.lowfx && ms > 400) return; try { el.animate(kf, { duration: ms, easing: 'ease-out' }); } catch (e) { /* old browser */ } }
+function flashOv(el, color, peak = 0.45, ms = 300) { const o = el && el.querySelector('.fov'); if (!o) return; o.style.background = color; anim(o, [{ opacity: peak }, { opacity: 0 }], ms); }
+// Effects get lighter on their own if the phone can't keep up (stays on for later battles; reset on the title screen).
+function perfWatch(dt) {
+  const b = ui.battle; if (ui.lowfx || !b || b.cd > 0) return;
+  b.pf = b.pf || { n: 0, t: 0 }; b.pf.n++; b.pf.t += dt;
+  if (b.pf.n >= 90) { if (b.pf.t / b.pf.n > 1 / 40) setLowFx(true, true); b.pf = { n: 0, t: 0 }; }
+}
+function setLowFx(on, auto) {
+  ui.lowfx = !!on; prof.lowfx = !!on; saveProf(); document.body.classList.toggle('lowfx', !!on);
+  const b = ui.battle; if (b && b.fx) { b.fx.max = on ? 50 : 110; }
+  if (auto && on) toast('Lighter battle effects on, for a smoother game');
+}
+function rel(el, fx = 0.5, fy = 0.5) {
+  const b = ui.battle, c = b.rects || (b.rects = new Map());
+  let r = c.get(el);
+  if (!r) { const st = $('stage'), L = st.getBoundingClientRect(), q = el.getBoundingClientRect(); r = { x: q.left - L.left, y: q.top - L.top, w: q.width, h: q.height }; c.set(el, r); }
+  return [r.x + r.w * fx, r.y + r.h * fy];
+}
 function hpPoint(side, jitter = 0) {
-  const b = ui.battle, w = $('hp' + side).querySelector('.hpbar'), st = b.frame.s[side];
+  const b = ui.battle, w = battleRefs().s[side].bar, st = b.frame.s[side];
   const pct = Math.max(0.02, Math.min(1, st.hp / st.max));
   const [x, y] = rel(w, pct, 0.5);
   return [x + (Math.random() - 0.5) * jitter, y];
 }
 function floatNum(x, y, text, cls, size = 16) {
-  const b = ui.battle; if (b.live > 22) return;
+  const b = ui.battle; if (b.live > (ui.lowfx ? 6 : 14)) return;
   const el = document.createElement('div'); el.className = 'float ' + cls; el.textContent = text;
   el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.fontSize = Math.round(size) + 'px';
   $('fxlayer').appendChild(el); b.live++; setTimeout(() => { el.remove(); b.live--; }, 950);
 }
-function lunge(el, side) { if (!el) return; el.classList.remove('cast', 'up', 'down'); void el.offsetWidth; el.classList.add('cast', side === 0 ? 'up' : 'down'); }
-function pulse(el, cls) { if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function lunge(el, side) { if (!el) return; const d = side === 0 ? -9 : 9; anim(el, [{ transform: 'none' }, { transform: `translateY(${d}px) scale(1.07)`, offset: 0.3 }, { transform: 'none' }], 260); flashOv(el, '#fff', 0.4, 260); }
+function pulse(el, cls) {
+  if (!el) return;
+  if (cls === 'trig') flashOv(el, '#ffcc3d', 0.5, 350);
+  else if (cls === 'slept') flashOv(el, '#6a5cff', 0.5, 600);
+  else if (cls === 'hit') anim(el.querySelector('.hpbar') || el, [{ transform: 'none' }, { transform: 'translateY(-2px)', offset: 0.3 }, { transform: 'none' }], 180);
+  else if (cls === 'potbump') anim(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.4 }, { transform: 'scale(1)' }], 200);
+}
 function banner(t, cls = '') { const el = $('banner'); el.textContent = t; el.className = 'banner show ' + cls; clearTimeout(banner.t); banner.t = setTimeout(() => el.classList.remove('show'), 1300); }
-function shake(px, holdMs = 0) { const b = ui.battle; if (REDUCED) return; b.shake = Math.max(b.shake, px); if (holdMs) b.hold = Math.max(b.hold, performance.now() + holdMs); }
+function shake(px, holdMs = 0) { const b = ui.battle; if (REDUCED) return; if (ui.lowfx) { px = 0; } b.shake = Math.max(b.shake, px); if (holdMs) b.hold = Math.max(b.hold, performance.now() + holdMs); }
 function shakeTick(dt) { const b = ui.battle, st = $('stage'); if (!st) return; if (b.shake > 0.3) { st.style.transform = `translate(${(Math.random() - 0.5) * b.shake}px, ${(Math.random() - 0.5) * b.shake}px)`; b.shake *= Math.pow(0.0015, dt); } else if (b.shake) { b.shake = 0; st.style.transform = ''; } }
 function bumpChain(s) { const b = ui.battle, c = b.chain[s]; c.n = b.pt - c.t < 0.9 ? c.n + 1 : 1; c.t = b.pt; return c.n; }
 function chainTick() {
@@ -749,7 +816,7 @@ function chainTick() {
   for (let s = 0; s < 2; s++) {
     const c = b.chain[s], el = $('ch' + s); if (!el) continue;
     const live = b.pt - c.t < 0.9 && c.n >= 3;
-    if (live && c.shown !== c.n) { c.shown = c.n; const lv = c.n >= 12 ? 3 : c.n >= 7 ? 2 : 1; el.innerHTML = `<small>CHAIN</small>×${c.n}`; el.className = `chain c${s} on lv${lv}`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+    if (live && c.shown !== c.n) { c.shown = c.n; const lv = c.n >= 12 ? 3 : c.n >= 7 ? 2 : 1; el.innerHTML = `<small>CHAIN</small>×${c.n}`; el.className = `chain c${s} on lv${lv}`; anim(el, [{ transform: 'scale(1.4)', opacity: 0.4 }, { transform: 'scale(1)', opacity: 1 }], 220); }
     else if (!live && c.shown) { c.shown = 0; el.classList.remove('on'); }
   }
 }
@@ -812,8 +879,8 @@ function handleEvents(evs) {
       if (k === 'burn' || k === 'poison') sfx.burn();
       pulse($('hp' + s), 'hit');
     }
-    if (healS[s] >= 0.5) { const [x, y] = rel($('hp' + s).querySelector('.hpbar'), 0.5, 0.5); floatNum(x + 40, y + (s === 1 ? 30 : -30), `+${fmt(healS[s])}`, 'heal', 14); sfx.heal(); }
-    if (shS[s] >= 0.5) { const [x, y] = rel($('hp' + s).querySelector('.hpbar'), 0.5, 0.5); floatNum(x - 40, y + (s === 1 ? 30 : -30), `+${fmt(shS[s])}`, 'shield', 14); sfx.shield(); }
+    if (healS[s] >= 0.5) { const [x, y] = rel(battleRefs().s[s].bar, 0.5, 0.5); floatNum(x + 40, y + (s === 1 ? 30 : -30), `+${fmt(healS[s])}`, 'heal', 14); sfx.heal(); }
+    if (shS[s] >= 0.5) { const [x, y] = rel(battleRefs().s[s].bar, 0.5, 0.5); floatNum(x - 40, y + (s === 1 ? 30 : -30), `+${fmt(shS[s])}`, 'shield', 14); sfx.shield(); }
   }
   if (potEl) { const big = b.total[0]; potEl.style.setProperty('--heat', Math.min(1, big / Math.max(1, b.frame.s[1].max))); }
 }
@@ -858,7 +925,7 @@ function showResult() {
     <button class="primary big" data-act="afterbattle">${over ? (run.result === 'champion' ? 'Claim the title 🏆' : 'See run summary') : `Day ${run.day} ${IC.arrow}`}</button></div>`;
   $('bresult').classList.remove('hidden');
 }
-window.addEventListener('resize', () => { if (ui.battle && ui.battle.fx) ui.battle.fx.resize(); });
+window.addEventListener('resize', () => { if (ui.battle && ui.battle.fx) { ui.battle.fx.resize(); ui.battle.rects = null; } });
 render();
 if (ui.screen === 'run' && run && run.phase === 'event') dayIntro();
 if (!prof.runs && !load('pocketomon.wild.helpseen')) { store('pocketomon.wild.helpseen', 1); modal(helpHtml()); }

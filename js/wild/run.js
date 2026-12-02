@@ -3,10 +3,10 @@
 import {
   RULES, MON, MONS, TRINKET, TRINKETS, JUNK, TRAINERS, TRAINER, CONSUMED, teamHp, income, oddsForDay, maxTierForDay,
   price, sellPerCopy, trinketBonus, adjacent, lvMult,
-} from './data.js?v=0.8.3';
-import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.3';
+} from './data.js?v=0.8.4';
+import { VICTORY, BOUGHT, hasType, isEvo, evoReady, typesOf } from './abil.js?v=0.8.4';
 import { makeRng, hash } from '../rng.js?v=0.7.7';
-import { previewTeam } from './battle.js?v=0.8.3';
+import { previewTeam } from './battle.js?v=0.8.4';
 
 export const rngOf = (run) => makeRng(run.rs);
 const save = (run, r) => { run.rs = r.state(); };
@@ -72,6 +72,7 @@ export function startDay(run) {
   if (b.daySell) for (let k = 0; k < b.daySell / 8; k++) { const o = owned(run); if (o.length) addPerm(run, r.pick(o).m, 'sell', 8); }
   for (const { m } of owned(run)) if (m.id === 'scarab' && run.team.includes(m)) addPerm(run, m, 'sell', 20 * m.lvl);
   rollShop(run, r, true);
+  if (run.shopLocked) { run.shopLocked = false; for (const o of run.shop) o.locked = false; } // a locked shop carries over one day
   run.rigged = false;
   for (const { m, zone } of owned(run)) if (m.id === 'squirrel') {
     for (const o of run.shop) if (o.mon) addPerm(run, o.mon, 'dmg', 50 * m.lvl);
@@ -221,14 +222,14 @@ export function chooseEvent(run, idx, target) {
 
 // ---------------------------------------------------------------- merging
 export function copiesNeeded(run, m) {
-  if (m.id === 'duckling') return 2;
+  if (m.id === 'duckling') return 2; // (same-level pairs, see addMon)
   if (hasType(m, 'grass') && bonusOf(run).grassTwo) return 2;
   return 3;
 }
 export function hasRoomFor(run, id) {
   if (run.team.includes(null) || run.bench.includes(null)) return true;
   if (!id) return false;
-  if (id === 'duckling') return owned(run).some(o => o.m.id === id);
+  if (id === 'duckling') return owned(run).some(o => o.m.id === id && o.m.lvl === 1);
   const need = copiesNeeded(run, { id, xtypes: [] });
   return owned(run).filter(o => o.m.id === id && o.m.lvl === 1).length >= need - 1;
 }
@@ -252,20 +253,29 @@ function onLevelUp(run, m, from) {
   if (m.lvl >= 3 && from < 3 && run.trinkets.includes('elixir')) { useUp(run, 'elixir'); m.lvl++; }
   for (const o of owned(run)) if (o.m.id === 'tadpole' && isEvo(o.m) && o.m !== m) { addPerm(run, o.m, 'dmg', 50); addPerm(run, o.m, 'heal', 50); }
   cel(run, { k: 'merge', id: m.id, lvl: m.lvl });
-  queueGift(run, 'merge', MON[m.id].tier); // every merge (and every Duckling level): pick 1 of 3 trinkets of its tier
+  // every merge gives a trinket of the animal's tier; a Duckling only when it reaches a new best level (L4 = 3 trinkets)
+  if (m.id !== 'duckling') queueGift(run, 'merge', MON[m.id].tier);
+  else if (m.lvl > (run.duckBest || 1)) { run.duckBest = m.lvl; queueGift(run, 'merge', MON[m.id].tier); }
   checkEvos(run);
 }
 // Adds an animal (shop or event). 3 level-1 copies → level 2 (2 with Sun Lamp for Grass); two level 2s → level 3 (cap).
-// Duckling: 2 copies → level 2, then every copy adds a level. Returns { ok, merged, at }.
+// Duckling: two copies of the same level merge into the next level, no cap. Returns { ok, merged, at }.
 export function addMon(run, inst, dest) {
-  if (inst.id === 'duckling') {
-    const mine = owned(run).filter(o => o.m.id === 'duckling').sort((a, b) => b.m.lvl - a.m.lvl)[0];
-    if (mine) {
-      const from = mine.m.lvl;
-      const m = mergeInsts(run, [mine.m, inst], from + inst.lvl);
-      slotsOf(run, mine.zone)[mine.i] = m; onLevelUp(run, m, from);
-      return { ok: true, merged: m.lvl, at: { zone: mine.zone, i: mine.i } };
+  if (inst.id === 'duckling') { // Duckling: merges only with a copy of the same level (1+1 → 2, 2+2 → 3, ...), no cap
+    let cur = inst, at = null, merged = 0;
+    for (;;) {
+      const twin = owned(run).find(o => o.m.id === 'duckling' && o.m.lvl === cur.lvl && o.m !== cur);
+      if (!twin) break;
+      const here = at ? owned(run).find(o => o.m === cur) : null;
+      if (here) slotsOf(run, here.zone)[here.i] = null;
+      const into = here && here.zone === 'team' && twin.zone !== 'team' ? here : twin;
+      const from = cur.lvl;
+      const m = mergeInsts(run, [twin.m, cur], from + 1);
+      slotsOf(run, twin.zone)[twin.i] = null;
+      slotsOf(run, into.zone)[into.i] = m; onLevelUp(run, m, from);
+      cur = m; at = { zone: into.zone, i: into.i }; merged = m.lvl;
     }
+    if (at) return { ok: true, merged, at };
   }
   const need = copiesNeeded(run, inst);
   const same = owned(run).filter(o => o.m.id === inst.id && o.m.lvl === 1);
@@ -459,13 +469,17 @@ export function move(run, from, to) {
 }
 export const rerollCostNow = (run) => ((run.freeRerolls > 0 || run.rerollBank > 0) ? 0 : RULES.rerollCost);
 export function reroll(run) {
+  // a locked shop: the first press only unlocks it, so a locked shop is never rerolled by accident
+  if (run.shopLocked) { setShopLock(run, false); return { ok: true, unlocked: true }; }
   const c = rerollCostNow(run);
   if (run.gold < c) return { ok: false, msg: `Need ${c} gold` };
   if (run.freeRerolls > 0) run.freeRerolls--; else if (run.rerollBank > 0) run.rerollBank--; else run.gold -= c;
   const r = rngOf(run); rollShop(run, r, true); save(run, r);
   return { ok: true };
 }
-export function toggleLock(run, i) { if (run.shop[i] && run.shop[i].mon) run.shop[i].locked = !run.shop[i].locked; }
+// The lock covers the whole shop: everything left in it carries over to the next day.
+export function setShopLock(run, on) { run.shopLocked = !!on; for (const o of run.shop) o.locked = !!on && !!o.mon; }
+export function toggleLock(run) { setShopLock(run, !run.shopLocked); }
 
 // ---------------------------------------------------------------- battle prep
 export const maxHpFor = (day) => teamHp(day);

@@ -1,18 +1,20 @@
 // v0.7.5 "Rift": battle effects drawn on one canvas (beams, sparks, rings, trigger links).
 // Additive blending on a black stage makes simple shapes glow. Coordinates are CSS pixels relative to the canvas.
 export class FxLayer {
-  constructor(canvas) {
+  // opt.max caps live items (sparks are the bulk), opt.dpr caps the canvas pixel density (phones: fewer pixels to clear)
+  constructor(canvas, opt = {}) {
+    this.max = opt.max || 160; this.dprCap = opt.dpr || 2;
     this.cv = canvas; this.cx = canvas.getContext('2d');
     this.items = []; this.run = false; this.reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.resize();
   }
   resize() {
-    const r = this.cv.getBoundingClientRect(), d = Math.min(2, window.devicePixelRatio || 1);
+    const r = this.cv.getBoundingClientRect(), d = Math.min(this.dprCap, window.devicePixelRatio || 1);
     this.w = r.width; this.h = r.height;
     this.cv.width = Math.round(r.width * d); this.cv.height = Math.round(r.height * d);
     this.cx.setTransform(d, 0, 0, d, 0, 0);
   }
-  add(it) { if (this.items.length > 160) this.items.shift(); it.t = 0; this.items.push(it); if (!this.run) { this.run = true; this.last = performance.now(); requestAnimationFrame((ts) => this.tick(ts)); } }
+  add(it) { if (this.items.length > this.max) this.items.shift(); it.t = 0; this.items.push(it); if (!this.run) { this.run = true; this.last = performance.now(); requestAnimationFrame((ts) => this.tick(ts)); } }
   // a bright streak from a to b that fades from the tail
   beam(x1, y1, x2, y2, color, width = 3, life = 0.28) { this.add({ k: 'beam', x1, y1, x2, y2, color, width, life }); }
   sparks(x, y, color, n = 10, speed = 160) {

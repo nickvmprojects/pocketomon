@@ -7,7 +7,7 @@ import { simulate } from '../js/wild/battle.js';
 import { makeProfile, botDay } from '../js/wild/bot.js';
 import { RANKS } from '../js/wild/data.js';
 import { LIBRARY } from '../js/wild/snapdata.js';
-import { daySmart } from './wild_brain.mjs';
+import { daySmart } from '../js/wild/brain.js';
 
 const N = Number(process.argv[2] || 40);
 const meta = JSON.parse(readFileSync(new URL('./wild_meta.json', import.meta.url), 'utf8'));

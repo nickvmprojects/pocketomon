@@ -1,7 +1,7 @@
 // Wildlands pixel art: every animal is a 20×20 sprite built from simple shapes (an archetype + parameters),
 // then auto-outlined and shaded (light from above). Few pixels, strong silhouettes. Facing right (the front).
 // spritePixels() is pure (used by tools to export a contact sheet); monImg() renders an <img> in the browser.
-import { MON } from './data.js?v=0.8.3';
+import { MON } from './data.js?v=0.8.4';
 
 const N = 20;
 const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -446,10 +446,28 @@ export function spritePixels(id, evo) {
 
 // ---------------------------------------------------------------- browser rendering (cached data URLs)
 const cache = new Map();
-export function monUrl(id, evo) {
-  const key = id + (evo ? '*' : '');
+// Shiny palette: every color is turned ~50° round the color wheel, a little more saturated and brighter.
+function shinyColor([r, g, b]) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, s = 0;
+  if (d > 1e-6) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h *= 60;
+  }
+  // pale and grey pixels (white goats, grey fins) get a soft gold tint, coloured ones turn round the wheel
+  if (s < 0.18) { h = 45; s = Math.max(s, 0.45); } else h = (h + 50 + 360) % 360;
+  s = Math.min(1, s * 1.15); const L = Math.min(0.9, l * 1.04);
+  const c = (1 - Math.abs(2 * L - 1)) * s, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = L - c / 2;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return [Math.round((R + m) * 255), Math.round((G + m) * 255), Math.round((B + m) * 255)];
+}
+export function monUrl(id, evo, shiny) {
+  const key = id + (evo ? '*' : '') + (shiny ? '✦' : '');
   if (cache.has(key)) return cache.get(key);
-  const { n, px } = spritePixels(id, evo);
+  let { n, px } = spritePixels(id, evo);
+  if (shiny) px = px.map(c => (c ? shinyColor(c) : c));
   const cv = document.createElement('canvas'); cv.width = n; cv.height = n;
   const cx = cv.getContext('2d'), im = cx.createImageData(n, n);
   px.forEach((c, i) => { if (!c) return; im.data[i * 4] = c[0]; im.data[i * 4 + 1] = c[1]; im.data[i * 4 + 2] = c[2]; im.data[i * 4 + 3] = 255; });
@@ -459,6 +477,6 @@ export function monUrl(id, evo) {
   return url;
 }
 export function monImg(m, cls = '') {
-  const id = typeof m === 'string' ? m : m.id, evo = typeof m === 'string' ? false : !!m.evo;
-  return `<img class="px ${cls}" src="${monUrl(id, evo)}" alt="${MON[id] ? MON[id].name : ''}" draggable="false">`;
+  const id = typeof m === 'string' ? m : m.id, evo = typeof m === 'string' ? false : !!m.evo, shiny = typeof m === 'string' ? false : !!m.shiny;
+  return `<img class="px ${cls}" src="${monUrl(id, evo, shiny)}" alt="${MON[id] ? MON[id].name : ''}" draggable="false">`;
 }
